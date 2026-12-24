@@ -1371,3 +1371,92 @@ button:disabled {
 #prullenbakVernieuwKnop {
     margin-bottom: 12px;
 }
+
+/* =====================================================
+   INSTELLINGEN (v2.8): gegroepeerde kaarten
+   ===================================================== */
+
+.app-versie {
+    color: var(--grijs);
+    font-size: 14px;
+    margin: 0 0 16px;
+}
+
+.instellingen-kaart {
+    background: var(--wit);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+}
+
+.instellingen-kaart h3 {
+    margin: 0 0 12px;
+    font-size: 18px;
+}
+
+.instellingen-kaart .sync-uitleg {
+    font-size: 14px;
+    margin: 0 0 12px;
+}
+
+.instellingen-kaart button {
+    min-height: 44px;
+    margin-bottom: 10px;
+}
+
+.instellingen-kaart button:last-child {
+    margin-bottom: 0;
+}
+
+.instellingen-kaart .taal-keuze {
+    margin-bottom: 0;
+}
+
+.instellingen-kaart .taal-knop {
+    margin-bottom: 0;
+}
+
+.instellingen-kaart input {
+    margin-bottom: 10px;
+}
+
+/* Opruimkaart alleen tonen als een van de opruimblokken
+   zichtbaar is (JS haalt dan de hidden-class weg). */
+.opruim-kaart {
+    display: none;
+}
+
+.opruim-kaart:has(> div:not(.hidden)) {
+    display: block;
+}
+
+.opruim-kaart > div + div {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--lichtgrijs);
+}
+
+/* Gevaarzone: apart blok onderaan de back-upkaart */
+.gevaarzone {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid #f0c9c6;
+}
+
+.gevaarzone h4 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: #b3261e;
+}
+
+.gevaar-knop {
+    color: #b3261e;
+    border-color: #e0a49f;
+    background: #fdf0f0;
+    font-weight: 600;
+}
+
+.gevaar-knop:hover {
+    background: #fbe3e1;
+}
