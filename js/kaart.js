@@ -16,6 +16,11 @@ function toonKaart() {
 
         }, 100);
 
+        /* Markers telkens verversen, zodat zaken die
+           intussen op/van de wenslijst gingen (v2.14)
+           kloppen. */
+        laadRestaurantsOpKaart();
+
         return;
     }
 
@@ -67,12 +72,16 @@ async function laadRestaurantsOpKaart() {
             restaurants.forEach(
                 function(restaurant) {
 
-                    // Alleen restaurants met
-                    // een bekende locatie tonen
+                    // Alleen bezochte zaken met een
+                    // bekende locatie: verborgen zaken
+                    // en wenslijstzaken (eigen pagina,
+                    // v2.14) krijgen geen pin.
 
                     if (
                         restaurant.lat &&
-                        restaurant.lng
+                        restaurant.lng &&
+                        restaurant.verborgen !== true &&
+                        restaurant.wenslijst !== true
                     ) {
 
                         plaatsMarker(
