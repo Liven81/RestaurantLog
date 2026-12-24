@@ -286,6 +286,38 @@ function syncIdNaarLokaal(id){
 }
 
 
+/* Foto-id's: fotosRestaurant en fotosBezoek hebben elk
+   een eigen autoIncrement-reeks, dus hetzelfde numerieke
+   id kan in beide stores bestaan. In de cloud (één tabel,
+   één storage-map) krijgt elke foto daarom een prefix:
+   "r-<id>" voor restaurantfoto's, "b-<id>" voor
+   bezoekfoto's. Ongeprefixte cloud-rijen zijn legacy van
+   vóór v15 en kunnen door een botsing bij de verkeerde
+   ouder horen: die worden bij de pull genegeerd en na
+   geslaagde her-upload soft-deleted (zie syncUploaden). */
+
+function syncFotoCloudId(isRestaurantFoto, id){
+
+    return (isRestaurantFoto ? "r-" : "b-") + String(id);
+
+}
+
+function syncFotoIdUitCloud(cloudId){
+
+    let match = /^([rb])-(.+)$/.exec(String(cloudId));
+
+    if(!match){
+        return null;
+    }
+
+    return {
+        isRestaurantFoto: match[1] === "r",
+        lokaalId: syncIdNaarLokaal(match[2])
+    };
+
+}
+
+
 function syncTijd(waarde){
 
     if(!waarde){
@@ -1026,7 +1058,7 @@ async function syncSoftDelete(tabel, ids, nu){
 }
 
 
-async function syncWachtrijVerwerken(cloud, nu){
+async function syncWachtrijVerwerken(cloud, nu, lokaal){
 
     let wachtrij = syncWachtrij();
 
@@ -1051,7 +1083,52 @@ async function syncWachtrijVerwerken(cloud, nu){
             ideeIds.push(item.id);
         }
         else if(item.type === "foto"){
-            fotoIds.push(item.id);
+
+            if(/^[rb]-/.test(String(item.id))){
+                fotoIds.push(String(item.id));
+            }
+            else{
+
+                /* Legacy-wachtrij (vóór v15): alleen het
+                   numerieke id, store onbekend. Afleiden
+                   uit welke store de foto nog heeft: de
+                   andere is de verwijderde. Hebben beide
+                   stores hem nog, dan niets geprefixte
+                   verwijderen; heeft geen van beide hem,
+                   dan beide. De ongeprefixte legacy-rij
+                   gaat altijd mee. */
+
+                fotoIds.push(String(item.id));
+
+                let inRestaurant = lokaal &&
+                    lokaal.fotosRestaurant.some(
+                        function(foto){
+                            return String(foto.id) ===
+                                String(item.id);
+                        }
+                    );
+
+                let inBezoek = lokaal &&
+                    lokaal.fotosBezoek.some(
+                        function(foto){
+                            return String(foto.id) ===
+                                String(item.id);
+                        }
+                    );
+
+                if(inRestaurant && !inBezoek){
+                    fotoIds.push("b-" + item.id);
+                }
+                else if(inBezoek && !inRestaurant){
+                    fotoIds.push("r-" + item.id);
+                }
+                else if(!inRestaurant && !inBezoek){
+                    fotoIds.push("r-" + item.id);
+                    fotoIds.push("b-" + item.id);
+                }
+
+            }
+
         }
 
     });
@@ -1348,7 +1425,9 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             overgeslagen.bezoeken.push({
                 id: bezoek.id,
                 datum: bezoek.datum || "",
-                restaurantId: bezoek.restaurantId
+                restaurantId: bezoek.restaurantId,
+                score: bezoek.score,
+                opmerking: bezoek.opmerking || ""
             });
 
         }
@@ -1434,7 +1513,8 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
         lokaleFotos.push({
             foto: foto,
             restaurantId: foto.restaurantId,
-            bezoekId: null
+            bezoekId: null,
+            cloudId: syncFotoCloudId(true, foto.id)
         });
 
     });
@@ -1444,7 +1524,8 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
         lokaleFotos.push({
             foto: foto,
             restaurantId: null,
-            bezoekId: foto.bezoekId
+            bezoekId: foto.bezoekId,
+            cloudId: syncFotoCloudId(false, foto.id)
         });
 
     });
@@ -1486,12 +1567,19 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
 
     let teUploaden = geldigeFotos.filter(function(item){
 
+        /* Op geprefixt cloud-id zoeken: een bestaande
+           ongeprefixte legacy-rij telt niet als
+           "al aanwezig", zodat elke geldige foto één
+           keer opnieuw onder het juiste id uploadt. */
+
         return syncMoetUploaden(
             item.foto,
-            cloudFotos[String(item.foto.id)]
+            cloudFotos[item.cloudId]
         );
 
     });
+
+    let fotoUploadMislukt = false;
 
     for(let i = 0; i < teUploaden.length; i++){
 
@@ -1516,7 +1604,7 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             let pad =
                 syncHuishouden.id +
                 "/" +
-                syncIdNaarCloud(foto.id) +
+                item.cloudId +
                 "." +
                 syncExtensie(omgezet.mime, foto.data);
 
@@ -1532,7 +1620,7 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             }
 
             let rij = {
-                id: syncIdNaarCloud(foto.id),
+                id: item.cloudId,
                 huishouden_id: syncHuishouden.id,
                 restaurant_id:
                     item.restaurantId === null ||
@@ -1563,6 +1651,8 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
         }
         catch(fout){
 
+            fotoUploadMislukt = true;
+
             console.error(
                 "Foto uploaden mislukt:",
                 foto.id,
@@ -1576,6 +1666,70 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
                         fout.message || String(fout)
                 })
             );
+
+        }
+
+    }
+
+    /* Legacy-opruiming: pas als elke geldige lokale
+       foto onder zijn geprefixte id in de cloud staat
+       (net geüpload of al aanwezig) en er geen foto-
+       upload faalde, mogen de ongeprefixte rijen van
+       vóór v15 soft-deleted worden. Zo krijgt een
+       tweede toestel geen dubbels en gaat er niets
+       verloren als de her-upload halverwege stopt:
+       dan blijven de legacy-rijen staan en probeert
+       de volgende sync opnieuw. Lokaal wordt hier
+       nooit iets verwijderd. */
+
+    if(!fotoUploadMislukt){
+
+        let legacyIds = cloud.fotos
+            .filter(function(rij){
+                return !rij.verwijderd_op &&
+                    !syncFotoIdUitCloud(rij.id);
+            })
+            .map(function(rij){
+                return String(rij.id);
+            });
+
+        if(legacyIds.length > 0){
+
+            try{
+
+                await syncSoftDelete(
+                    "horeca_fotos", legacyIds, nu
+                );
+
+                cloud.fotos.forEach(function(rij){
+
+                    if(
+                        legacyIds.indexOf(
+                            String(rij.id)
+                        ) !== -1
+                    ){
+                        rij.verwijderd_op = nu;
+                    }
+
+                });
+
+            }
+            catch(fout){
+
+                console.error(
+                    "Legacy foto-rijen opruimen mislukt:",
+                    fout
+                );
+
+                fouten.push(
+                    syncTekst("syncFotoUploadFout", {
+                        id: legacyIds.join(","),
+                        melding:
+                            fout.message || String(fout)
+                    })
+                );
+
+            }
 
         }
 
@@ -1600,11 +1754,50 @@ function syncWeesTekst(overgeslagen){
 
     (overgeslagen.bezoeken || []).forEach(function(item){
 
+        /* Toon wat het weesbezoek wél bevat, zodat
+           Lieven kan beslissen of het inhoud heeft.
+           Nooit "undefined" of "?" in de UI. */
+
+        let inhoud = [];
+
+        inhoud.push(
+            item.datum
+                ? syncTekst("syncWeesDatum", {
+                    datum: item.datum
+                })
+                : t("syncWeesGeenDatum")
+        );
+
+        inhoud.push(
+            item.score !== null &&
+            item.score !== undefined &&
+            item.score !== ""
+                ? syncTekst("syncWeesScore", {
+                    score: item.score
+                })
+                : t("syncWeesGeenScore")
+        );
+
+        let opmerking =
+            String(item.opmerking || "").trim();
+
+        if(opmerking.length > 40){
+            opmerking =
+                opmerking.slice(0, 40) + "…";
+        }
+
+        inhoud.push(
+            opmerking
+                ? syncTekst("syncWeesOpmerking", {
+                    opmerking: opmerking
+                })
+                : t("syncWeesGeenOpmerking")
+        );
+
         details.push(
             syncTekst("syncWeesBezoek", {
                 id: item.id,
-                datum: item.datum || "?",
-                restaurantId: item.restaurantId
+                inhoud: inhoud.join(", ")
             })
         );
 
@@ -1615,7 +1808,11 @@ function syncWeesTekst(overgeslagen){
         details.push(
             syncTekst("syncWeesFoto", {
                 id: item.id,
-                datum: item.datum || "?"
+                datum: item.datum
+                    ? syncTekst("syncWeesDatum", {
+                        datum: item.datum
+                    })
+                    : t("syncWeesGeenDatum")
             })
         );
 
@@ -1750,11 +1947,11 @@ async function syncDownloaden(lokaal, cloud, voortgang){
     let lokaleFotos = {};
 
     lokaal.fotosRestaurant.forEach(function(foto){
-        lokaleFotos[String(foto.id)] = foto;
+        lokaleFotos[syncFotoCloudId(true, foto.id)] = foto;
     });
 
     lokaal.fotosBezoek.forEach(function(foto){
-        lokaleFotos[String(foto.id)] = foto;
+        lokaleFotos[syncFotoCloudId(false, foto.id)] = foto;
     });
 
     function moetDownloaden(cloudRij, lokaalRecord){
@@ -1816,15 +2013,25 @@ async function syncDownloaden(lokaal, cloud, voortgang){
 
         if(rij.verwijderd_op){
 
-            await syncStoreVerwijder(
-                "fotosRestaurant",
-                syncIdNaarLokaal(rij.id)
-            );
+            /* Alleen geprefixte rijen verwijderen lokaal,
+               en alleen in hun eigen store. Een soft-
+               deleted ongeprefixte legacy-rij (opruiming
+               na de v15-migratie) mag nooit lokale
+               foto's wissen: door de id-botsing is niet
+               zeker bij welke store hij hoorde. */
 
-            await syncStoreVerwijder(
-                "fotosBezoek",
-                syncIdNaarLokaal(rij.id)
-            );
+            let ontleed = syncFotoIdUitCloud(rij.id);
+
+            if(ontleed){
+
+                await syncStoreVerwijder(
+                    ontleed.isRestaurantFoto
+                        ? "fotosRestaurant"
+                        : "fotosBezoek",
+                    ontleed.lokaalId
+                );
+
+            }
 
         }
 
@@ -1924,6 +2131,14 @@ async function syncDownloaden(lokaal, cloud, voortgang){
             return false;
         }
 
+        /* Ongeprefixte legacy-rijen nooit downloaden:
+           door de id-botsing kan de ouder verkeerd
+           zijn. De geprefixte her-upload vervangt ze. */
+
+        if(!syncFotoIdUitCloud(rij.id)){
+            return false;
+        }
+
         if(
             rij.restaurant_id &&
             verwijderdeRestaurants[
@@ -1972,7 +2187,7 @@ async function syncDownloaden(lokaal, cloud, voortgang){
                 await syncBlobNaarDataUrl(download.data);
 
             let foto = {
-                id: syncIdNaarLokaal(rij.id),
+                id: syncFotoIdUitCloud(rij.id).lokaalId,
                 data: dataUrl,
                 datum: rij.datum || "",
                 bijgewerktOp: rij.bijgewerkt_op
@@ -2157,7 +2372,7 @@ async function synchroniseerNu(automatisch){
             ""
         );
 
-        await syncWachtrijVerwerken(cloud, nu);
+        await syncWachtrijVerwerken(cloud, nu, lokaalVoor);
 
         let uploadResultaat = await syncUploaden(
             lokaalVoor,
