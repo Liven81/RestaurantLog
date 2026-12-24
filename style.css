@@ -1451,3 +1451,107 @@ body.geen-verwijderrecht .backup-herstel-knop,
 body.geen-verwijderrecht .opruim-kaart {
     display: none !important;
 }
+
+/* =====================================================
+   STATISTIEKEN (v2.11)
+   ===================================================== */
+
+.stats-totalen {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 15px 0;
+}
+
+.stats-totaal {
+    background: var(--wit);
+    border-radius: 15px;
+    padding: 12px 4px;
+    text-align: center;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.10);
+}
+
+.stats-totaal strong {
+    display: block;
+    font-size: 24px;
+    color: var(--oranje-donker);
+}
+
+.stats-totaal span {
+    font-size: 12px;
+    color: var(--grijs);
+}
+
+.stats-kaart {
+    margin: 15px 0;
+}
+
+.stats-kaart h3 {
+    margin-top: 0;
+}
+
+.stats-balk-rij {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 0;
+}
+
+.stats-balk-label {
+    flex: 0 0 52px;
+    font-size: 14px;
+    color: var(--grijs);
+    text-transform: capitalize;
+}
+
+.stats-balk-spoor {
+    flex: 1 1 auto;
+    height: 16px;
+    background: #f0e2d4;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.stats-balk {
+    display: block;
+    height: 100%;
+    background: var(--oranje);
+    border-radius: 8px;
+    min-width: 0;
+}
+
+.stats-balk-aantal {
+    flex: 0 0 32px;
+    text-align: right;
+    font-weight: bold;
+}
+
+.stats-restaurant-rij {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 4px;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--lichtgrijs);
+    font-size: 16px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.stats-restaurant-rij:last-child {
+    border-bottom: none;
+}
+
+.stats-restaurant-naam {
+    min-width: 0;
+}
+
+.stats-restaurant-rechts {
+    flex-shrink: 0;
+    color: var(--grijs);
+    font-size: 14px;
+}
