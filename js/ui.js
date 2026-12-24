@@ -1,5 +1,15 @@
 function toonPagina(pagina){
 
+    /* Niet-opgeslagen bezoek: eerst bevestigen bij
+       weg navigeren van de detailpagina. */
+    if(
+        pagina !== "detailPage" &&
+        typeof bezoekFormulierMagWeg === "function" &&
+        !bezoekFormulierMagWeg()
+    ){
+        return false;
+    }
+
     document.querySelectorAll("section")
         .forEach(
             x => x.classList.add("hidden")
@@ -55,6 +65,8 @@ if(pagina === "restaurantsPage"){
         toonKaart();
 
     }
+
+    return true;
 
 }
 
