@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=23"
+        href="style.css?v=24"
     >
 
     <link
@@ -92,7 +92,18 @@
                 id="naam"
                 placeholder="Naam horecazaak"
                 data-i18n-placeholder="naamHorecazaak"
+                autocomplete="off"
+                oninput="naamGewijzigd()"
             >
+
+
+            <!-- Naamvoorstellen via OpenStreetMap (idee 10).
+                 OSM heeft geen foto's van zaken. -->
+            <div
+                id="naamVoorstellen"
+                class="naam-voorstellen hidden"
+                aria-live="polite"
+            ></div>
 
 
             <input
@@ -224,6 +235,37 @@
             data-i18n-placeholder="zoekHorecazaak"
             oninput="toonRestaurants()"
         >
+
+
+        <!-- In de buurt (idee 2): sorteert op afstand
+             vanaf de huidige locatie. De locatie wordt
+             alleen op dit toestel gebruikt. -->
+        <button
+            id="inDeBuurtKnop"
+            class="in-de-buurt-knop"
+            onclick="inDeBuurtWisselen()"
+            aria-pressed="false"
+            data-i18n="inDeBuurt"
+        >
+            📍 In de buurt
+        </button>
+
+
+        <div
+            id="inDeBuurtStatus"
+            class="in-de-buurt-status hidden"
+            aria-live="polite"
+        ></div>
+
+
+        <button
+            id="toonAllesKnop"
+            class="hidden"
+            onclick="inDeBuurtUit()"
+            data-i18n="toonAlles"
+        >
+            Toon alles
+        </button>
 
 
         <div id="lijst"></div>
@@ -965,31 +1007,31 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=23"></script>
+<script src="js/database.js?v=24"></script>
 
-<script src="js/i18n.js?v=23"></script>
+<script src="js/i18n.js?v=24"></script>
 
-<script src="js/ui.js?v=23"></script>
+<script src="js/ui.js?v=24"></script>
 
-<script src="js/restaurants.js?v=23"></script>
+<script src="js/restaurants.js?v=24"></script>
 
-<script src="js/bezoeken.js?v=23"></script>
+<script src="js/bezoeken.js?v=24"></script>
 
-<script src="js/backup.js?v=23"></script>
+<script src="js/backup.js?v=24"></script>
 
-<script src="js/ideeen.js?v=23"></script>
+<script src="js/ideeen.js?v=24"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=23"></script>
+<script src="js/sync.js?v=24"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=23"></script>
+<script src="js/kaart.js?v=24"></script>
 
-<script src="js/app.js?v=23"></script>
+<script src="js/app.js?v=24"></script>
 
 
 
