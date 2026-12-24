@@ -1460,3 +1460,18 @@ button:disabled {
 .gevaar-knop:hover {
     background: #fbe3e1;
 }
+
+/* Rechten (v2.9): ingelogd als lid (geen eigenaar)
+   verdwijnen alle verwijderknoppen en gevaarlijke
+   acties. De body-class wordt in sync.js gezet zodra
+   de rol bekend is. Uitgelogd blijft alles werken. */
+body.geen-verwijderrecht .verwijder-restaurant,
+body.geen-verwijderrecht .verwijder-bezoek,
+body.geen-verwijderrecht .foto-verwijder,
+body.geen-verwijderrecht .idee-verwijder,
+body.geen-verwijderrecht .bijlage-verwijder,
+body.geen-verwijderrecht .backup-herstel-knop,
+body.geen-verwijderrecht .gevaarzone,
+body.geen-verwijderrecht .opruim-kaart {
+    display: none !important;
+}
