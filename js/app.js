@@ -1,4 +1,4 @@
-const APP_VERSIE = "v17";
+const APP_VERSIE = "v18";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
