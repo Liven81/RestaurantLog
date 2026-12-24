@@ -60,6 +60,17 @@ if(pagina === "restaurantsPage"){
     }
 
 
+    // Wenslijst laden
+
+    if(pagina === "wenslijstPage"){
+
+        if(typeof toonWenslijst === "function"){
+            toonWenslijst();
+        }
+
+    }
+
+
     // Favorieten laden
 
     if(pagina === "favorietenPage"){
