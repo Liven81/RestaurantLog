@@ -37,8 +37,20 @@ function berekenStatistieken(
 
     let ditJaar = nu.getFullYear();
 
+    /* Wenslijstzaken (nog te bezoeken, v2.14) tellen
+       niet mee in de totalen: die gaan over de
+       bezochte/log-zaken. Hun aantal tonen we apart. */
+    let totaalWenslijst = (alleRestaurants || [])
+        .filter(function(r){
+            return r.wenslijst === true &&
+                r.verborgen !== true;
+        }).length;
+
     let restaurants = (alleRestaurants || []).filter(
-        function(r){ return r.verborgen !== true; }
+        function(r){
+            return r.verborgen !== true &&
+                r.wenslijst !== true;
+        }
     );
 
     let perId = {};
@@ -226,6 +238,7 @@ function berekenStatistieken(
             function(r){ return r.favoriet === true; }
         ).length,
         totaalFotos: aantalFotos || 0,
+        totaalWenslijst: totaalWenslijst,
         ditJaar: ditJaar,
         bezoekenDitJaar: bezoekenDitJaar,
         bezoekenVorigJaar: bezoekenVorigJaar,
@@ -370,7 +383,8 @@ function statsHtml(stats){
 
     if(
         stats.totaalRestaurants === 0 &&
-        stats.totaalBezoeken === 0
+        stats.totaalBezoeken === 0 &&
+        !stats.totaalWenslijst
     ){
         return '<p class="geen-resultaten">' +
             statsEsc(t("statsLeeg")) + '</p>';
@@ -388,7 +402,9 @@ function statsHtml(stats){
             [stats.totaalFavorieten,
                 t("statsFavorieten")],
             [stats.totaalFotos,
-                t("statsFotos")]
+                t("statsFotos")],
+            [stats.totaalWenslijst || 0,
+                "📌 " + t("statsWenslijst")]
         ].map(function(paar){
             return '<div class="stats-totaal">' +
                 '<strong>' + paar[0] + '</strong>' +
