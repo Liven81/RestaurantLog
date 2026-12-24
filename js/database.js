@@ -1350,7 +1350,7 @@ function allesWissen(){
 
     let bevestiging =
         confirm(
-            "Ben je zeker dat je ALLE restaurants, bezoeken, ideeën, foto's en pdf-bijlagen wilt verwijderen?"
+            "Ben je zeker dat je ALLE restaurants, bezoeken, ideeën, foto's en bijlagen wilt verwijderen?"
         );
 
 
@@ -1596,7 +1596,7 @@ function bijlageOpslaan(
 
 
             alert(
-                "De pdf kon niet worden opgeslagen."
+                "De bijlage kon niet worden opgeslagen."
             );
 
         };
