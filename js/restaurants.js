@@ -2322,9 +2322,29 @@ function toonRestaurantFotos(){
     container.innerHTML = "";
 
 
+    /* v2.18: geen foto's = geen sectie (geen titel,
+       geen lege ruimte). Sectie verschijnt pas zodra
+       er minstens één foto is. */
+    let sectie =
+        document.getElementById(
+            "fotosSectie"
+        );
+
+    if(sectie){
+        sectie.classList.add("hidden");
+    }
+
+
     fotosRestaurantOphalen(
         huidigRestaurant.id,
         function(fotos){
+
+            if(sectie){
+                sectie.classList.toggle(
+                    "hidden",
+                    !fotos || fotos.length === 0
+                );
+            }
 
             fotos.forEach(
                 function(foto){
