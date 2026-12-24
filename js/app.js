@@ -8,7 +8,7 @@
    featurefase (v2.4 = fase 3: prullenbak +
    pdf-bijlagen). Daarvoor liep de
    telling tot v20.4. */
-const APP_VERSIE = "v2.7";
+const APP_VERSIE = "v2.8";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
