@@ -144,6 +144,12 @@ const vertalingen = {
         versieLabel:
             "Appversie",
 
+        updateBeschikbaar:
+            "Nieuwe versie beschikbaar ({versie})",
+
+        updateVernieuw:
+            "Vernieuw nu",
+
 
         // BEVESTIGINGEN
         verwijderenBevestiging:
@@ -537,6 +543,12 @@ bezoekMeervoud: "bezoeken",
         versieLabel:
             "App version",
 
+        updateBeschikbaar:
+            "New version available ({versie})",
+
+        updateVernieuw:
+            "Refresh now",
+
 
         // CONFIRMATIONS
         verwijderenBevestiging:
@@ -929,6 +941,12 @@ bezoekMeervoud: "visits",
 
         versieLabel:
             "Version de l'app",
+
+        updateBeschikbaar:
+            "Nouvelle version disponible ({versie})",
+
+        updateVernieuw:
+            "Actualiser",
 
 
         // CONFIRMATIONS
