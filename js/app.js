@@ -1,6 +1,13 @@
-const APP_VERSIE = "v12";
+const APP_VERSIE = "v13";
 
 document.title = "HorecaLog " + APP_VERSIE;
+
+let appVersieElement =
+    document.getElementById("appVersieTekst");
+
+if(appVersieElement){
+    appVersieElement.textContent = APP_VERSIE;
+}
 
 console.log("HorecaLog geladen:", APP_VERSIE);
 
