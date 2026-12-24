@@ -28,7 +28,74 @@ let syncBezig = false;
    tabel er is. */
 let syncBijlagenTabelOntbreekt = false;
 let syncPrullenbakBezig = false;
-const SYNC_PDF_MAX_BYTES = 10 * 1024 * 1024;
+const SYNC_BIJLAGE_MAX_BYTES = 10 * 1024 * 1024;
+
+/* Toegestane bijlagetypes (v2.5): een menu is soms
+   een foto of een Word-document, niet alleen pdf.
+   Extensie -> mime + icoon in de lijst. */
+const BIJLAGE_TYPES = {
+    pdf:  { mime: "application/pdf", icoon: "📄" },
+    jpg:  { mime: "image/jpeg", icoon: "🖼️" },
+    jpeg: { mime: "image/jpeg", icoon: "🖼️" },
+    png:  { mime: "image/png", icoon: "🖼️" },
+    webp: { mime: "image/webp", icoon: "🖼️" },
+    heic: { mime: "image/heic", icoon: "🖼️" },
+    heif: { mime: "image/heif", icoon: "🖼️" },
+    gif:  { mime: "image/gif", icoon: "🖼️" },
+    doc:  { mime: "application/msword", icoon: "📝" },
+    docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", icoon: "📝" },
+    xls:  { mime: "application/vnd.ms-excel", icoon: "📊" },
+    xlsx: { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icoon: "📊" },
+    ppt:  { mime: "application/vnd.ms-powerpoint", icoon: "📽️" },
+    pptx: { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", icoon: "📽️" },
+    txt:  { mime: "text/plain", icoon: "📃" },
+    csv:  { mime: "text/csv", icoon: "📃" }
+};
+
+function bijlageExtensie(bestandsnaam){
+    let match = String(bestandsnaam || "")
+        .toLowerCase()
+        .match(/\.([a-z0-9]+)$/);
+    return match ? match[1] : "";
+}
+
+function bijlageExtensieVoorMime(mime){
+    mime = String(mime || "").toLowerCase();
+    for(let ext in BIJLAGE_TYPES){
+        if(BIJLAGE_TYPES[ext].mime === mime){
+            return ext;
+        }
+    }
+    return "";
+}
+
+/* Extensie van een bijlage: uit de bestandsnaam, of
+   (naam zonder extensie) uit het opgeslagen pad. */
+function bijlageExtensieVan(bijlage){
+    let ext = bijlageExtensie(
+        bijlage && bijlage.bestandsnaam
+    );
+    if(BIJLAGE_TYPES[ext]){
+        return ext;
+    }
+    ext = bijlageExtensie(
+        bijlage && bijlage.storagePad
+    );
+    return BIJLAGE_TYPES[ext] ? ext : "pdf";
+}
+
+function bijlageMime(bijlage){
+    return BIJLAGE_TYPES[
+        bijlageExtensieVan(bijlage)
+    ].mime;
+}
+
+function bijlageIcoon(bestandsnaam){
+    let type = BIJLAGE_TYPES[
+        bijlageExtensie(bestandsnaam)
+    ];
+    return type ? type.icoon : "📃";
+}
 const SYNC_PRULLENBAK_DAGEN = 30;
 
 /* Automatische sync: na een lokale wijziging (met
@@ -881,7 +948,7 @@ async function syncCloudBijlagen(){
 
             console.warn(
                 "Tabel horeca_bijlagen bestaat nog niet; " +
-                "pdf-bijlagen synchroniseren nog niet."
+                "bijlagen synchroniseren nog niet."
             );
 
             return [];
@@ -1073,12 +1140,23 @@ function syncIdeeNaarLokaal(rij){
 }
 
 
-function syncBijlagePad(bijlageId){
+/* Pad bewaart de echte extensie (v2.5); bestaande
+   pdf-bijlagen houden zo hun bijlage-<id>.pdf-pad. */
+function syncBijlagePad(bijlage){
+
+    let id = bijlage && typeof bijlage === "object"
+        ? bijlage.id
+        : bijlage;
 
     return syncHuishouden.id +
         "/bijlage-" +
-        syncIdNaarCloud(bijlageId) +
-        ".pdf";
+        syncIdNaarCloud(id) +
+        "." +
+        bijlageExtensieVan(
+            bijlage && typeof bijlage === "object"
+                ? bijlage
+                : null
+        );
 
 }
 
@@ -1090,10 +1168,10 @@ function syncBijlageNaarCloud(bijlage, nu){
         huishouden_id: syncHuishouden.id,
         restaurant_id:
             syncIdNaarCloud(bijlage.restaurantId),
-        bestandsnaam: bijlage.bestandsnaam || "bijlage.pdf",
+        bestandsnaam: bijlage.bestandsnaam || "bijlage",
         storage_pad:
             bijlage.storagePad ||
-            syncBijlagePad(bijlage.id),
+            syncBijlagePad(bijlage),
         grootte:
             bijlage.grootte === null ||
             bijlage.grootte === undefined
@@ -1112,7 +1190,7 @@ function syncBijlageNaarLokaal(rij, dataUrl){
         id: syncIdNaarLokaal(rij.id),
         restaurantId:
             syncIdNaarLokaal(rij.restaurant_id),
-        bestandsnaam: rij.bestandsnaam || "bijlage.pdf",
+        bestandsnaam: rij.bestandsnaam || "bijlage",
         grootte: rij.grootte,
         storagePad: rij.storage_pad,
         bijgewerktOp: rij.bijgewerkt_op
@@ -1882,7 +1960,7 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
 
     }
 
-    /* Pdf-bijlagen één voor één uploaden, net als
+    /* Bijlagen één voor één uploaden, net als
        foto's. Bestaat de tabel nog niet, dan slaan we
        dit deel stil over (melding staat in de
        bijlagen-sectie op de detailpagina); de rest
@@ -1968,12 +2046,20 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
                 let omgezet =
                     syncDataUrlNaarBlob(bijlage.data);
 
-                let pad = syncBijlagePad(bijlage.id);
+                let pad = syncBijlagePad(bijlage);
+
+                /* Mime uit de extensie (betrouwbaarder
+                   dan file.type/data-URL op iOS, bv.
+                   heic/docx zonder type). */
+                let uploadBlob = new Blob(
+                    [omgezet.blob],
+                    { type: bijlageMime(bijlage) }
+                );
 
                 let upload = await syncClient.storage
                     .from(SYNC_BUCKET)
-                    .upload(pad, omgezet.blob, {
-                        contentType: "application/pdf",
+                    .upload(pad, uploadBlob, {
+                        contentType: bijlageMime(bijlage),
                         upsert: true
                     });
 
@@ -2030,7 +2116,7 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             catch(fout){
 
                 console.error(
-                    "Pdf-bijlage uploaden mislukt:",
+                    "Bijlage uploaden mislukt:",
                     bijlage.id,
                     fout
                 );
@@ -2710,7 +2796,7 @@ async function syncDownloaden(lokaal, cloud, voortgang){
 
     }
 
-    /* Pdf-bijlagen downloaden die lokaal ontbreken,
+    /* Bijlagen downloaden die lokaal ontbreken,
        nieuwer zijn in de cloud, of lokaal alleen als
        metadata bestaan (backup-herstel: inhoud
        aanvullen). */
@@ -2772,7 +2858,7 @@ async function syncDownloaden(lokaal, cloud, voortgang){
             catch(fout){
 
                 console.error(
-                    "Pdf-bijlage downloaden mislukt:",
+                    "Bijlage downloaden mislukt:",
                     rij.id,
                     fout
                 );
@@ -3643,7 +3729,7 @@ async function synchroniseerNu(automatisch){
 
 
 /* =====================================================
-   PDF-BIJLAGEN: UI OP DE DETAILPAGINA (v2.4)
+   BIJLAGEN: UI OP DE DETAILPAGINA (v2.4/v2.5)
    ===================================================== */
 
 function bijlageGrootteTekst(bytes){
@@ -3673,31 +3759,37 @@ function bijlageGrootteTekst(bytes){
 }
 
 
-/* Controle vóór het inlezen: alleen pdf, max. 10 MB.
-   Geeft een fouttekst terug of null als het mag. */
-function pdfBestandControleren(bestand){
+/* Controle vóór het inlezen: toegestane types
+   (BIJLAGE_TYPES), max. 10 MB. Extensie is leidend
+   (file.type is op iOS onbetrouwbaar/leeg); een
+   aanwezige maar niet-toegestane extensie wordt
+   altijd geweigerd. Zonder extensie mag het mime-
+   type het bewijs leveren. Geeft een fouttekst
+   terug of null als het mag. */
+function bijlageBestandControleren(bestand){
 
-    let naam = String(
-        bestand && bestand.name || ""
-    ).toLowerCase();
+    let ext = bijlageExtensie(
+        bestand && bestand.name
+    );
 
     let type = String(
         bestand && bestand.type || ""
     ).toLowerCase();
 
-    if(
-        type !== "application/pdf" &&
-        naam.slice(-4) !== ".pdf"
-    ){
-        return t("pdfAlleenPdf");
+    let toegestaan = ext
+        ? !!BIJLAGE_TYPES[ext]
+        : !!bijlageExtensieVoorMime(type);
+
+    if(!toegestaan){
+        return t("bijlageTypeNietToegestaan");
     }
 
     if(
         bestand.size &&
-        bestand.size > SYNC_PDF_MAX_BYTES
+        bestand.size > SYNC_BIJLAGE_MAX_BYTES
     ){
 
-        return syncTekst("pdfTeGroot", {
+        return syncTekst("bijlageTeGroot", {
             grootte: (
                 bestand.size / (1024 * 1024)
             ).toFixed(1).replace(".", ",")
@@ -3803,8 +3895,9 @@ function toonBijlagen(){
                 let naam = document.createElement("span");
                 naam.className = "bijlage-naam";
                 naam.textContent =
-                    "📄 " +
-                    (bijlage.bestandsnaam || "bijlage.pdf");
+                    bijlageIcoon(bijlage.bestandsnaam) +
+                    " " +
+                    (bijlage.bestandsnaam || "bijlage");
 
                 let grootte =
                     document.createElement("span");
@@ -3865,7 +3958,7 @@ function toonBijlagen(){
 }
 
 
-function pdfToevoegen(event){
+function bijlageToevoegen(event){
 
     if(
         typeof huidigRestaurant === "undefined" ||
@@ -3879,7 +3972,7 @@ function pdfToevoegen(event){
 
     bestanden.forEach(function(bestand){
 
-        let fout = pdfBestandControleren(bestand);
+        let fout = bijlageBestandControleren(bestand);
 
         if(fout){
             alert(fout);
@@ -3894,6 +3987,7 @@ function pdfToevoegen(event){
                 restaurantId: restaurantId,
                 bestandsnaam: bestand.name,
                 grootte: bestand.size,
+                mimeType: bestand.type || "",
                 data: e.target.result
             };
 
@@ -3904,7 +3998,7 @@ function pdfToevoegen(event){
         };
 
         reader.onerror = function(){
-            alert(t("pdfLezenFout"));
+            alert(t("bijlageLezenFout"));
         };
 
         reader.readAsDataURL(bestand);
@@ -3966,7 +4060,7 @@ async function bijlageOpenen(id, downloaden){
                         ? {
                             download:
                                 bijlage.bestandsnaam ||
-                                "bijlage.pdf"
+                                "bijlage"
                         }
                         : undefined
                 );
@@ -3998,8 +4092,14 @@ async function bijlageOpenen(id, downloaden){
             let omgezet =
                 syncDataUrlNaarBlob(bijlage.data);
 
-            lokaleUrl =
-                URL.createObjectURL(omgezet.blob);
+            /* Mime uit extensie, zodat afbeeldingen/
+               pdf inline openen en Office-documenten
+               met het juiste type downloaden. */
+            lokaleUrl = URL.createObjectURL(
+                new Blob([omgezet.blob], {
+                    type: bijlageMime(bijlage)
+                })
+            );
 
             url = lokaleUrl;
 
@@ -4007,7 +4107,7 @@ async function bijlageOpenen(id, downloaden){
         catch(fout){
 
             console.error(
-                "Lokale pdf openen mislukt:",
+                "Lokale bijlage openen mislukt:",
                 fout
             );
 
@@ -4031,7 +4131,7 @@ async function bijlageOpenen(id, downloaden){
         let link = document.createElement("a");
         link.href = url;
         link.download =
-            bijlage.bestandsnaam || "bijlage.pdf";
+            bijlage.bestandsnaam || "bijlage";
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
