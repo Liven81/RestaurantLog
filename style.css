@@ -1069,7 +1069,8 @@ button:active {
 }
 
 #syncAccountBlok button,
-#syncLoginBlok button {
+#syncLoginBlok button,
+#syncOpruimBlok button {
     margin-bottom: 12px;
 }
 
