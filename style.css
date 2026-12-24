@@ -1555,3 +1555,71 @@ body.geen-verwijderrecht .opruim-kaart {
     color: var(--grijs);
     font-size: 14px;
 }
+
+/* =====================================================
+   WENSLIJST + DELEN (v2.12)
+   ===================================================== */
+
+.wenslijst-vinkje-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 10px 0;
+    font-size: 16px;
+}
+
+.wenslijst-vinkje-label input {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.wenslijst-filter-knop.actief {
+    background: var(--oranje);
+    color: var(--wit);
+    border-color: var(--oranje-donker);
+}
+
+.wenslijst-badge {
+    flex-shrink: 0;
+}
+
+.wenslijst-tekst {
+    color: var(--oranje-donker);
+    font-weight: bold;
+}
+
+.wenslijst-detail-badge {
+    color: var(--oranje-donker);
+    font-weight: bold;
+    margin: 4px 0 10px;
+}
+
+.deel-knop {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+}
+
+.deel-knop-klein {
+    min-height: 36px;
+    padding: 4px 12px;
+    margin-left: auto;
+}
+
+.deel-status {
+    color: var(--grijs);
+    font-size: 14px;
+    margin: 8px 0 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.restaurant-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
