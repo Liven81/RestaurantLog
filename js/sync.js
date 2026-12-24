@@ -2054,6 +2054,21 @@ function syncUiVerversen(){
             toonIdeeen();
         }
 
+        if(
+            typeof huidigRestaurant !== "undefined" &&
+            huidigRestaurant
+        ){
+
+            if(typeof toonBezoeken === "function"){
+                toonBezoeken();
+            }
+
+            if(typeof toonRestaurantFotos === "function"){
+                toonRestaurantFotos();
+            }
+
+        }
+
     }
     catch(fout){
 
