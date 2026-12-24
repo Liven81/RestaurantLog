@@ -1154,7 +1154,21 @@ function opslaan(){
             .classList
             .add("hidden");
 
+        restaurantFormTitel("nieuweHorecazaakTitel");
+
         toonRestaurants();
+
+        /* Terug naar de detailpagina met de nieuwe naam. */
+        document.getElementById("detailNaam").innerHTML =
+            restaurant.naam;
+        document.getElementById("detailGemeente").innerHTML =
+            "📍 " + restaurant.gemeente;
+        document.getElementById("detailKeuken").innerHTML =
+            restaurant.keuken
+            ? "🍴 " + restaurant.keuken
+            : "";
+
+        toonPagina("detailPage");
 
     }
 
@@ -1400,6 +1414,39 @@ function verwijderen(){
 }
 
 
+
+/* Formulier-titel zetten (nieuw vs bewerken). */
+function restaurantFormTitel(sleutel){
+    let titel = document.getElementById("restaurantFormTitel");
+    if(titel){
+        titel.setAttribute("data-i18n", sleutel);
+        titel.textContent = t(sleutel);
+    }
+}
+
+function restaurantFormLeegmaken(){
+    ["naam", "gemeente", "andereKeuken"].forEach(function(id){
+        let veld = document.getElementById(id);
+        if(veld){ veld.value = ""; }
+    });
+    let select = document.getElementById("keukenSelect");
+    if(select){ select.value = ""; }
+    let andere = document.getElementById("andereKeuken");
+    if(andere){ andere.classList.add("hidden"); }
+    naamVoorstelReset();
+}
+
+function annuleerRestaurantForm(){
+    let wasBewerken = bewerkModus;
+    bewerkModus = false;
+    document.getElementById("nieuwRestaurantForm").classList.add("hidden");
+    restaurantFormLeegmaken();
+    restaurantFormTitel("nieuweHorecazaakTitel");
+    if(wasBewerken && huidigRestaurant){
+        toonPagina("detailPage");
+    }
+}
+
 /* =====================================================
    RESTAURANT BEWERKEN
 ===================================================== */
@@ -1439,17 +1486,39 @@ function bewerken(){
        "keukenSelect".
     */
 
-    document
-        .getElementById(
-            "keukenSelect"
-        )
-        .value =
-        huidigRestaurant.keuken;
+    let keukenSelect =
+        document.getElementById("keukenSelect");
 
+    keukenSelect.value =
+        huidigRestaurant.keuken || "";
 
-    toonPagina(
-        "restaurantsPage"
-    );
+    /* Keuken die niet in de lijst staat: via "Andere". */
+    if(keukenSelect.value !== (huidigRestaurant.keuken || "")){
+        keukenSelect.value = "Andere";
+        let andere =
+            document.getElementById("andereKeuken");
+        andere.value = huidigRestaurant.keuken || "";
+        andere.classList.remove("hidden");
+    }
+    else{
+        document
+            .getElementById("andereKeuken")
+            .classList.add("hidden");
+    }
+
+    restaurantFormTitel("horecazaakBewerken");
+
+    if(toonPagina("restaurantsPage") === false){
+        bewerkModus = false;
+        return;
+    }
+
+    /* Formulier echt tonen (bug v2.6: bleef verborgen,
+       Lieven belandde alleen op de lijst). */
+    let formulier =
+        document.getElementById("nieuwRestaurantForm");
+    formulier.classList.remove("hidden");
+    formulier.scrollIntoView({behavior: "smooth", block: "start"});
 
 }
 
@@ -1872,14 +1941,18 @@ function openGoogleMaps(){
 
 function nieuwRestaurant(){
 
-    naamVoorstelReset();
+    bewerkModus = false;
 
-    document
-        .getElementById(
-            "nieuwRestaurantForm"
-        )
-        .classList
-        .remove("hidden");
+    restaurantFormLeegmaken();
+
+    restaurantFormTitel("nieuweHorecazaakTitel");
+
+    let formulier =
+        document.getElementById("nieuwRestaurantForm");
+
+    formulier.classList.remove("hidden");
+
+    formulier.scrollIntoView({behavior: "smooth", block: "start"});
 
 }
 
