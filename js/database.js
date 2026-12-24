@@ -53,6 +53,21 @@ function syncAlleenStempel(record){
 }
 
 
+/* Na elke lokale wijziging (toevoegen/wijzigen/
+   verwijderen) automatisch syncen plannen.
+   sync.js laadt na dit bestand, vandaar de controle.
+   De sync zelf schrijft rechtstreeks in IndexedDB
+   en gebruikt deze hooks niet, dus geen lus. */
+
+function lokaalGewijzigd(){
+
+    if(typeof syncAutomatischPlannen === "function"){
+        syncAutomatischPlannen();
+    }
+
+}
+
+
 
 /* =====================================================
    DATABASE OPENEN
@@ -334,6 +349,7 @@ function restaurantOpslaan(
             restaurant.id =
                 event.target.result;
 
+            lokaalGewijzigd();
 
             if(callback){
 
@@ -437,6 +453,8 @@ function restaurantAanpassen(
     store.put(
         restaurant
     );
+
+    transaction.oncomplete = lokaalGewijzigd;
 
 }
 
@@ -606,6 +624,8 @@ function restaurantVerwijderen(
 
         };
 
+    transaction.oncomplete = lokaalGewijzigd;
+
 }
 
 
@@ -645,6 +665,7 @@ function bezoekOpslaan(
             bezoek.id =
                 event.target.result;
 
+            lokaalGewijzigd();
 
             if(callback){
 
@@ -769,6 +790,8 @@ function bezoekAanpassen(
         bezoek
     );
 
+    transaction.oncomplete = lokaalGewijzigd;
+
 }
 
 
@@ -808,6 +831,7 @@ function ideeOpslaan(
             idee.id =
                 request.result;
 
+            lokaalGewijzigd();
 
             if(callback){
 
@@ -888,6 +912,8 @@ function ideeVerwijderen(
         id
     );
 
+    transaction.oncomplete = lokaalGewijzigd;
+
 }
 
 
@@ -948,6 +974,8 @@ function fotoRestaurantOpslaan(
                 "Restaurantfoto definitief opgeslagen:",
                 foto.id
             );
+
+            lokaalGewijzigd();
 
 
             if(callback){
@@ -1055,6 +1083,8 @@ function fotoRestaurantVerwijderen(
         id
     );
 
+    transaction.oncomplete = lokaalGewijzigd;
+
 }
 
 
@@ -1115,6 +1145,8 @@ function fotoBezoekOpslaan(
                 "Bezoekfoto definitief opgeslagen:",
                 foto.id
             );
+
+            lokaalGewijzigd();
 
 
             if(callback){
