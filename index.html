@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=35"
+        href="style.css?v=36"
     >
 
     <link
@@ -69,13 +69,19 @@
 
 
 
-        <button
-            class="primair"
-            onclick="nieuwRestaurant()"
-            data-i18n="nieuweHorecazaak"
-        >
-            ➕ Nieuwe horecazaak
-        </button>
+        <div class="horeca-kop">
+            <h2 data-i18n="mijnHorecazaken">
+                Mijn horecazaken
+            </h2>
+
+            <button
+                class="primair nieuwe-horecazaak-knop"
+                onclick="nieuwRestaurant()"
+                data-i18n="nieuweHorecazaak"
+            >
+                ➕ Nieuwe horecazaak
+            </button>
+        </div>
 
 
         <div
@@ -244,11 +250,6 @@
 
 
 
-        <h2 data-i18n="mijnHorecazaken">
-            Mijn horecazaken
-        </h2>
-
-
         <input
             type="search"
             id="zoekRestaurant"
@@ -258,18 +259,23 @@
         >
 
 
-        <!-- In de buurt (idee 2): sorteert op afstand
-             vanaf de huidige locatie. De locatie wordt
-             alleen op dit toestel gebruikt. -->
-        <button
-            id="inDeBuurtKnop"
-            class="in-de-buurt-knop"
-            onclick="inDeBuurtWisselen()"
-            aria-pressed="false"
-            data-i18n="inDeBuurt"
-        >
-            📍 In de buurt
-        </button>
+        <!-- Actieve filters (v2.13): alleen zichtbaar
+             als in-de-buurt of wenslijst aanstaat, zodat
+             je ze bovenaan meteen weer uit kan zetten.
+             De knoppen zelf staan onder de lijst. -->
+        <div id="actiefFilterChips" class="actief-filter-chips hidden">
+            <button
+                id="chipInDeBuurt"
+                class="actief-filter-chip hidden"
+                onclick="inDeBuurtUit()"
+            ></button>
+
+            <button
+                id="chipWenslijst"
+                class="actief-filter-chip hidden"
+                onclick="wenslijstFilterWisselen()"
+            ></button>
+        </div>
 
 
         <div
@@ -279,24 +285,41 @@
         ></div>
 
 
-        <button
-            id="wenslijstFilterKnop"
-            class="in-de-buurt-knop wenslijst-filter-knop"
-            onclick="wenslijstFilterWisselen()"
-            aria-pressed="false"
-        >
-            📌 Nog te bezoeken (0)
-        </button>
+        <div id="lijst"></div>
 
 
-        <button
-            id="statistiekenKnop"
-            class="in-de-buurt-knop"
-            onclick="toonPagina('statistiekenPage')"
-            data-i18n="statistieken"
-        >
-            📊 Statistieken
-        </button>
+        <!-- Rustige acties onder de lijst (v2.13):
+             de lijst met zaken telt, deze knoppen
+             hoeven niet bovenaan te staan. -->
+        <div class="horeca-onderaan">
+            <button
+                id="inDeBuurtKnop"
+                class="in-de-buurt-knop horeca-onderaan-knop"
+                onclick="inDeBuurtWisselen()"
+                aria-pressed="false"
+                data-i18n="inDeBuurt"
+            >
+                📍 In de buurt
+            </button>
+
+            <button
+                id="wenslijstFilterKnop"
+                class="in-de-buurt-knop wenslijst-filter-knop horeca-onderaan-knop"
+                onclick="wenslijstFilterWisselen()"
+                aria-pressed="false"
+            >
+                📌 Nog te bezoeken (0)
+            </button>
+
+            <button
+                id="statistiekenKnop"
+                class="in-de-buurt-knop horeca-onderaan-knop"
+                onclick="toonPagina('statistiekenPage')"
+                data-i18n="statistieken"
+            >
+                📊 Statistieken
+            </button>
+        </div>
 
 
         <button
@@ -307,9 +330,6 @@
         >
             Toon alles
         </button>
-
-
-        <div id="lijst"></div>
 
 
         <!-- Verborgen horecazaken -->
@@ -1191,33 +1211,33 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=35"></script>
+<script src="js/database.js?v=36"></script>
 
-<script src="js/i18n.js?v=35"></script>
+<script src="js/i18n.js?v=36"></script>
 
-<script src="js/ui.js?v=35"></script>
+<script src="js/ui.js?v=36"></script>
 
-<script src="js/restaurants.js?v=35"></script>
+<script src="js/restaurants.js?v=36"></script>
 
-<script src="js/bezoeken.js?v=35"></script>
+<script src="js/bezoeken.js?v=36"></script>
 
-<script src="js/backup.js?v=35"></script>
+<script src="js/backup.js?v=36"></script>
 
-<script src="js/ideeen.js?v=35"></script>
+<script src="js/ideeen.js?v=36"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=35"></script>
+<script src="js/sync.js?v=36"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=35"></script>
+<script src="js/kaart.js?v=36"></script>
 
-<script src="js/statistieken.js?v=35"></script>
+<script src="js/statistieken.js?v=36"></script>
 
-<script src="js/app.js?v=35"></script>
+<script src="js/app.js?v=36"></script>
 
 
 
