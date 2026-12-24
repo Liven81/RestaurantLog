@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=34"
+        href="style.css?v=35"
     >
 
     <link
@@ -211,6 +211,20 @@
             >
 
 
+            <label class="wenslijst-vinkje-label">
+
+                <input
+                    type="checkbox"
+                    id="wenslijstVinkje"
+                >
+
+                <span data-i18n="wenslijstVinkje">
+                    📌 Nog te bezoeken (wenslijst)
+                </span>
+
+            </label>
+
+
             <button
                 class="primair"
                 onclick="opslaan()"
@@ -263,6 +277,16 @@
             class="in-de-buurt-status hidden"
             aria-live="polite"
         ></div>
+
+
+        <button
+            id="wenslijstFilterKnop"
+            class="in-de-buurt-knop wenslijst-filter-knop"
+            onclick="wenslijstFilterWisselen()"
+            aria-pressed="false"
+        >
+            📌 Nog te bezoeken (0)
+        </button>
 
 
         <button
@@ -346,6 +370,12 @@
 
 
 
+            <p
+                id="detailWenslijstBadge"
+                class="wenslijst-detail-badge hidden"
+            ></p>
+
+
             <button
                 class="primair snel-bezoek-knop"
                 onclick="nieuwBezoek()"
@@ -353,6 +383,19 @@
             >
                 ➕ Bezoek registreren
             </button>
+
+            <button
+                class="deel-knop"
+                onclick="deelRestaurant()"
+            >
+                📤 <span data-i18n="delen">Delen</span>
+            </button>
+
+            <p
+                id="deelStatus"
+                class="deel-status hidden"
+                aria-live="polite"
+            ></p>
 
             <!-- =================================================
                  FOTO'S RESTAURANT
@@ -603,6 +646,15 @@
         <button
             id="favorietKnop"
             onclick="favorietWisselen()"
+        >
+        </button>
+
+
+        <!-- Wenslijst -->
+
+        <button
+            id="wenslijstKnop"
+            onclick="wenslijstWisselen()"
         >
         </button>
 
@@ -1139,33 +1191,33 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=34"></script>
+<script src="js/database.js?v=35"></script>
 
-<script src="js/i18n.js?v=34"></script>
+<script src="js/i18n.js?v=35"></script>
 
-<script src="js/ui.js?v=34"></script>
+<script src="js/ui.js?v=35"></script>
 
-<script src="js/restaurants.js?v=34"></script>
+<script src="js/restaurants.js?v=35"></script>
 
-<script src="js/bezoeken.js?v=34"></script>
+<script src="js/bezoeken.js?v=35"></script>
 
-<script src="js/backup.js?v=34"></script>
+<script src="js/backup.js?v=35"></script>
 
-<script src="js/ideeen.js?v=34"></script>
+<script src="js/ideeen.js?v=35"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=34"></script>
+<script src="js/sync.js?v=35"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=34"></script>
+<script src="js/kaart.js?v=35"></script>
 
-<script src="js/statistieken.js?v=34"></script>
+<script src="js/statistieken.js?v=35"></script>
 
-<script src="js/app.js?v=34"></script>
+<script src="js/app.js?v=35"></script>
 
 
 
