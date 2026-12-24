@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=39"
+        href="style.css?v=40"
     >
 
     <link
@@ -416,19 +416,25 @@
                  FOTO'S RESTAURANT
                  ================================================= -->
 
-            <h3 data-i18n="fotosVanDeZaak">
-                📷 Foto's van de zaak
-            </h3>
+            <div class="detail-toevoeg-rij">
 
+                <label
+                    for="restaurantFotoInput"
+                    class="foto-toevoegen compact-toevoegen"
+                    data-i18n="fotoToevoegen"
+                >
+                    📷 Foto toevoegen
+                </label>
 
-            <label
-                for="restaurantFotoInput"
-                class="foto-toevoegen"
-                data-i18n="fotoToevoegen"
-            >
-                📷 Foto toevoegen
-            </label>
+                <label
+                    for="bijlageInput"
+                    class="foto-toevoegen compact-toevoegen"
+                    data-i18n="bijlageToevoegen"
+                >
+                    📎 Bijlage toevoegen
+                </label>
 
+            </div>
 
             <input
                 type="file"
@@ -438,6 +444,13 @@
                 onchange="restaurantFotosToevoegen(event)"
                 hidden
             >
+
+            <h3
+                class="detail-sectie-titel"
+                data-i18n="fotosVanDeZaak"
+            >
+                📷 Foto's van de zaak
+            </h3>
 
 
             <div
@@ -450,7 +463,10 @@
                  BIJLAGEN (v2.4/v2.5)
                  ================================================= -->
 
-            <h3 data-i18n="bijlagenTitel">
+            <h3
+                class="detail-sectie-titel"
+                data-i18n="bijlagenTitel"
+            >
                 📎 Bijlagen
             </h3>
 
@@ -458,14 +474,6 @@
                 id="bijlagenStatus"
                 class="bijlagen-status hidden"
             ></p>
-
-            <label
-                for="bijlageInput"
-                class="foto-toevoegen"
-                data-i18n="bijlageToevoegen"
-            >
-                📎 Bijlage toevoegen
-            </label>
 
             <input
                 type="file"
@@ -1260,33 +1268,33 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=39"></script>
+<script src="js/database.js?v=40"></script>
 
-<script src="js/i18n.js?v=39"></script>
+<script src="js/i18n.js?v=40"></script>
 
-<script src="js/ui.js?v=39"></script>
+<script src="js/ui.js?v=40"></script>
 
-<script src="js/restaurants.js?v=39"></script>
+<script src="js/restaurants.js?v=40"></script>
 
-<script src="js/bezoeken.js?v=39"></script>
+<script src="js/bezoeken.js?v=40"></script>
 
-<script src="js/backup.js?v=39"></script>
+<script src="js/backup.js?v=40"></script>
 
-<script src="js/ideeen.js?v=39"></script>
+<script src="js/ideeen.js?v=40"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=39"></script>
+<script src="js/sync.js?v=40"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=39"></script>
+<script src="js/kaart.js?v=40"></script>
 
-<script src="js/statistieken.js?v=39"></script>
+<script src="js/statistieken.js?v=40"></script>
 
-<script src="js/app.js?v=39"></script>
+<script src="js/app.js?v=40"></script>
 
 
 
