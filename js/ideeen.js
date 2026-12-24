@@ -209,6 +209,13 @@ function toonIdeeen(){
 
 function verwijderIdee(id){
 
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
+
     let bevestiging =
         confirm(
             t("ideeVerwijderenBevestiging")
