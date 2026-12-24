@@ -1330,6 +1330,10 @@ function openRestaurant(id){
 
     toonRestaurantFotos();
 
+    if(typeof toonBijlagen === "function"){
+        toonBijlagen();
+    }
+
     // Meer opties altijd standaard dicht
     let meerOpties =
         document.querySelector(".meer-opties");
