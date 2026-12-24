@@ -1,0 +1,2041 @@
+/* =====================================================
+   HORECALOG - CLOUDSYNC (Supabase)
+   Login + synchronisatie met het gedeelde huishouden.
+   Zonder login blijft de app volledig lokaal werken.
+   ===================================================== */
+
+const SYNC_SUPABASE_URL =
+    "https://ckxgvhslgofmyylrztpp.supabase.co";
+
+/* Publishable/anon key: dezelfde als in de vocabulaire-app.
+   Toegang wordt afgeschermd door RLS, niet door deze sleutel. */
+const SYNC_SUPABASE_KEY = "sb_publishable_gAdpyJCQJK3Zad65WCEhwg_Glq5Xs8T";
+
+const SYNC_BUCKET = "horeca-fotos";
+const SYNC_WACHTRIJ_KEY = "horecalogSyncWachtrij";
+const SYNC_LAATSTE_KEY = "horecalogLaatsteSync";
+
+let syncClient = null;
+let syncGebruiker = null;
+let syncHuishouden = null;
+let syncBezig = false;
+
+
+/* =====================================================
+   HULP: TEKST MET PLAATSHOUDERS
+   ===================================================== */
+
+function syncTekst(sleutel, waarden){
+
+    let tekst = t(sleutel);
+
+    if(waarden){
+
+        Object.keys(waarden).forEach(function(naam){
+
+            tekst = tekst.replace(
+                "{" + naam + "}",
+                String(waarden[naam])
+            );
+
+        });
+
+    }
+
+    return tekst;
+
+}
+
+
+/* =====================================================
+   HULP: STATUS IN DE UI
+   ===================================================== */
+
+function syncStatus(tekst, soort){
+
+    let el = document.getElementById("syncStatus");
+
+    if(!el){
+        return;
+    }
+
+    el.textContent = tekst;
+
+    el.className =
+        "sync-status" +
+        (soort ? " sync-status-" + soort : "");
+
+}
+
+
+function syncAantallenTekst(aantallen){
+
+    return syncTekst("syncAantallen", {
+        restaurants: aantallen.restaurants,
+        bezoeken: aantallen.bezoeken,
+        ideeen: aantallen.ideeen,
+        fotos: aantallen.fotos
+    });
+
+}
+
+
+function syncKnoppenBijwerken(){
+
+    let ingelogd = !!syncGebruiker;
+
+    let loginBlok =
+        document.getElementById("syncLoginBlok");
+
+    let accountBlok =
+        document.getElementById("syncAccountBlok");
+
+    if(loginBlok){
+        loginBlok.classList.toggle("hidden", ingelogd);
+    }
+
+    if(accountBlok){
+        accountBlok.classList.toggle("hidden", !ingelogd);
+    }
+
+    let accountTekst =
+        document.getElementById("syncAccountTekst");
+
+    if(accountTekst && ingelogd){
+
+        accountTekst.textContent =
+            syncTekst("syncIngelogdAls", {
+                email: syncGebruiker.email
+            }) +
+            (syncHuishouden
+                ? " · " + syncHuishouden.naam
+                : "");
+
+    }
+
+    [
+        "syncLoginKnop",
+        "syncLogoutKnop",
+        "syncNuKnop"
+    ].forEach(function(id){
+
+        let knop = document.getElementById(id);
+
+        if(knop){
+            knop.disabled = syncBezig;
+        }
+
+    });
+
+}
+
+
+/* =====================================================
+   HULP: INDEXEDDB ALS PROMISES
+   ===================================================== */
+
+function syncDbKlaar(){
+
+    return new Promise(function(resolve){
+
+        wanneerDatabaseKlaar(resolve);
+
+    });
+
+}
+
+
+function syncStoreAlles(storeNaam){
+
+    return new Promise(function(resolve, reject){
+
+        let request =
+            db.transaction([storeNaam], "readonly")
+                .objectStore(storeNaam)
+                .getAll();
+
+        request.onsuccess = function(){
+            resolve(request.result || []);
+        };
+
+        request.onerror = function(){
+            reject(request.error);
+        };
+
+    });
+
+}
+
+
+function syncStoreZet(storeNaam, record){
+
+    return new Promise(function(resolve, reject){
+
+        let transactie =
+            db.transaction([storeNaam], "readwrite");
+
+        transactie.objectStore(storeNaam).put(record);
+
+        transactie.oncomplete = function(){
+            resolve();
+        };
+
+        transactie.onerror = function(){
+            reject(transactie.error);
+        };
+
+    });
+
+}
+
+
+function syncStoreVerwijder(storeNaam, id){
+
+    return new Promise(function(resolve, reject){
+
+        let transactie =
+            db.transaction([storeNaam], "readwrite");
+
+        transactie.objectStore(storeNaam).delete(id);
+
+        transactie.oncomplete = function(){
+            resolve();
+        };
+
+        transactie.onerror = function(){
+            reject(transactie.error);
+        };
+
+    });
+
+}
+
+
+async function syncLokaleData(){
+
+    await syncDbKlaar();
+
+    let resultaten = await Promise.all([
+        syncStoreAlles("restaurants"),
+        syncStoreAlles("bezoeken"),
+        syncStoreAlles("ideeen"),
+        syncStoreAlles("fotosRestaurant"),
+        syncStoreAlles("fotosBezoek")
+    ]);
+
+    return {
+        restaurants: resultaten[0],
+        bezoeken: resultaten[1],
+        ideeen: resultaten[2],
+        fotosRestaurant: resultaten[3],
+        fotosBezoek: resultaten[4]
+    };
+
+}
+
+
+function syncLokaleAantallen(data){
+
+    return {
+        restaurants: data.restaurants.length,
+        bezoeken: data.bezoeken.length,
+        ideeen: data.ideeen.length,
+        fotos:
+            data.fotosRestaurant.length +
+            data.fotosBezoek.length
+    };
+
+}
+
+
+/* =====================================================
+   HULP: ID'S EN DATUMS
+   Bestaande id's zijn numeriek; in de cloud staan ze
+   als tekst. Bij ophalen zetten we numerieke id's
+   terug om, zodat bestaande verwijzingen blijven
+   werken.
+   ===================================================== */
+
+function syncIdNaarCloud(id){
+
+    return String(id);
+
+}
+
+
+function syncIdNaarLokaal(id){
+
+    if(id === null || id === undefined){
+        return id;
+    }
+
+    let tekst = String(id);
+
+    if(/^\d+$/.test(tekst)){
+
+        let nummer = Number(tekst);
+
+        if(Number.isSafeInteger(nummer)){
+            return nummer;
+        }
+
+    }
+
+    return tekst;
+
+}
+
+
+function syncTijd(waarde){
+
+    if(!waarde){
+        return 0;
+    }
+
+    let tijd = new Date(waarde).getTime();
+
+    return isNaN(tijd) ? 0 : tijd;
+
+}
+
+
+function syncDatumAlleen(waarde){
+
+    if(!waarde){
+        return null;
+    }
+
+    let tekst = String(waarde);
+
+    if(/^\d{4}-\d{2}-\d{2}/.test(tekst)){
+        return tekst.slice(0, 10);
+    }
+
+    let datum = new Date(tekst);
+
+    if(isNaN(datum.getTime())){
+        return null;
+    }
+
+    return datum.toISOString().slice(0, 10);
+
+}
+
+
+function syncGetalOfNull(waarde){
+
+    if(
+        waarde === null ||
+        waarde === undefined ||
+        waarde === ""
+    ){
+        return null;
+    }
+
+    let getal = Number(waarde);
+
+    return isNaN(getal) ? null : getal;
+
+}
+
+
+/* =====================================================
+   VERWIJDERWACHTRIJ
+   Lokale verwijderingen worden hier genoteerd, ook
+   offline of uitgelogd. Bij de volgende sync worden
+   ze als soft delete naar de cloud gestuurd.
+   ===================================================== */
+
+function syncWachtrij(){
+
+    try{
+
+        let ruw =
+            localStorage.getItem(SYNC_WACHTRIJ_KEY);
+
+        let lijst = ruw ? JSON.parse(ruw) : [];
+
+        return Array.isArray(lijst) ? lijst : [];
+
+    }
+    catch(e){
+
+        return [];
+
+    }
+
+}
+
+
+function syncWachtrijBewaren(lijst){
+
+    try{
+
+        localStorage.setItem(
+            SYNC_WACHTRIJ_KEY,
+            JSON.stringify(lijst)
+        );
+
+    }
+    catch(e){
+
+        console.error(
+            "Sync-wachtrij bewaren mislukt:",
+            e
+        );
+
+    }
+
+}
+
+
+function syncVerwijderingGepland(type, id){
+
+    if(id === null || id === undefined){
+        return;
+    }
+
+    let lijst = syncWachtrij();
+
+    let bestaat = lijst.some(function(item){
+
+        return item.type === type &&
+            String(item.id) === String(id);
+
+    });
+
+    if(!bestaat){
+
+        lijst.push({
+            type: type,
+            id: String(id),
+            tijd: new Date().toISOString()
+        });
+
+        syncWachtrijBewaren(lijst);
+
+    }
+
+}
+
+
+/* =====================================================
+   SUPABASE-CLIENT EN SESSIE
+   ===================================================== */
+
+function syncClientMaken(){
+
+    if(syncClient){
+        return syncClient;
+    }
+
+    if(
+        !window.supabase ||
+        !window.supabase.createClient
+    ){
+        return null;
+    }
+
+    syncClient = window.supabase.createClient(
+        SYNC_SUPABASE_URL,
+        SYNC_SUPABASE_KEY
+    );
+
+    return syncClient;
+
+}
+
+
+async function syncHuishoudenOphalen(){
+
+    syncHuishouden = null;
+
+    if(!syncGebruiker){
+        return null;
+    }
+
+    let resultaat = await syncClient
+        .from("horeca_leden")
+        .select(
+            "huishouden_id, rol, " +
+            "horeca_huishoudens(naam)"
+        )
+        .eq("gebruiker_id", syncGebruiker.id);
+
+    if(resultaat.error){
+        throw resultaat.error;
+    }
+
+    if(!resultaat.data || resultaat.data.length === 0){
+        return null;
+    }
+
+    let lid = resultaat.data[0];
+
+    syncHuishouden = {
+        id: lid.huishouden_id,
+        rol: lid.rol,
+        naam:
+            lid.horeca_huishoudens &&
+            lid.horeca_huishoudens.naam
+                ? lid.horeca_huishoudens.naam
+                : ""
+    };
+
+    return syncHuishouden;
+
+}
+
+
+async function syncSessieControleren(autoSync){
+
+    let client = syncClientMaken();
+
+    if(!client){
+
+        syncStatus(t("syncNietBeschikbaar"), "fout");
+        syncKnoppenBijwerken();
+        return;
+
+    }
+
+    try{
+
+        let resultaat =
+            await client.auth.getSession();
+
+        let sessie =
+            resultaat.data && resultaat.data.session;
+
+        syncGebruiker =
+            sessie ? sessie.user : null;
+
+        if(syncGebruiker){
+
+            await syncHuishoudenOphalen();
+
+            if(!syncHuishouden){
+
+                syncStatus(
+                    t("syncGeenHuishouden"),
+                    "fout"
+                );
+
+            }
+            else if(autoSync){
+
+                syncKnoppenBijwerken();
+                await synchroniseerNu(true);
+                return;
+
+            }
+            else{
+
+                syncStatus(
+                    syncTekst("syncKlaar", {
+                        huishouden: syncHuishouden.naam
+                    }),
+                    "ok"
+                );
+
+            }
+
+        }
+        else{
+
+            syncHuishouden = null;
+            syncStatus(t("syncNietIngelogd"), "");
+
+        }
+
+    }
+    catch(fout){
+
+        console.error("Sync-sessie controleren mislukt:", fout);
+
+        syncStatus(
+            syncTekst("syncFout", {
+                melding: fout.message || String(fout)
+            }),
+            "fout"
+        );
+
+    }
+
+    syncKnoppenBijwerken();
+
+}
+
+
+/* =====================================================
+   INLOGGEN / UITLOGGEN
+   ===================================================== */
+
+async function syncInloggen(){
+
+    let client = syncClientMaken();
+
+    if(!client){
+
+        syncStatus(t("syncNietBeschikbaar"), "fout");
+        return;
+
+    }
+
+    let emailVeld =
+        document.getElementById("syncEmail");
+
+    let wachtwoordVeld =
+        document.getElementById("syncWachtwoord");
+
+    let email =
+        emailVeld ? emailVeld.value.trim() : "";
+
+    let wachtwoord =
+        wachtwoordVeld ? wachtwoordVeld.value : "";
+
+    if(!email || !wachtwoord){
+
+        syncStatus(t("syncVulIn"), "fout");
+        return;
+
+    }
+
+    syncBezig = true;
+    syncKnoppenBijwerken();
+    syncStatus(t("syncBezigInloggen"), "");
+
+    try{
+
+        let resultaat =
+            await client.auth.signInWithPassword({
+                email: email,
+                password: wachtwoord
+            });
+
+        if(resultaat.error){
+            throw resultaat.error;
+        }
+
+        syncGebruiker = resultaat.data.user;
+
+        if(wachtwoordVeld){
+            wachtwoordVeld.value = "";
+        }
+
+        await syncHuishoudenOphalen();
+
+        syncBezig = false;
+        syncKnoppenBijwerken();
+
+        if(!syncHuishouden){
+
+            syncStatus(t("syncGeenHuishouden"), "fout");
+            return;
+
+        }
+
+        syncStatus(
+            syncTekst("syncIngelogd", {
+                huishouden: syncHuishouden.naam
+            }),
+            "ok"
+        );
+
+        await synchroniseerNu(true);
+
+    }
+    catch(fout){
+
+        console.error("Inloggen mislukt:", fout);
+
+        let melding =
+            fout && fout.message
+                ? fout.message
+                : String(fout);
+
+        if(
+            /invalid login credentials/i.test(melding)
+        ){
+
+            syncStatus(t("syncFouteLogin"), "fout");
+
+        }
+        else{
+
+            syncStatus(
+                syncTekst("syncInlogFout", {
+                    melding: melding
+                }),
+                "fout"
+            );
+
+        }
+
+    }
+    finally{
+
+        syncBezig = false;
+        syncKnoppenBijwerken();
+
+    }
+
+}
+
+
+async function syncUitloggen(){
+
+    let client = syncClientMaken();
+
+    if(!client){
+        return;
+    }
+
+    syncBezig = true;
+    syncKnoppenBijwerken();
+
+    try{
+
+        await client.auth.signOut();
+
+    }
+    catch(fout){
+
+        console.error("Uitloggen mislukt:", fout);
+
+    }
+
+    syncGebruiker = null;
+    syncHuishouden = null;
+    syncBezig = false;
+
+    syncStatus(t("syncUitgelogd"), "");
+    syncKnoppenBijwerken();
+
+}
+
+
+/* =====================================================
+   CLOUD OPHALEN (met paginering)
+   ===================================================== */
+
+async function syncCloudTabel(tabel){
+
+    let alles = [];
+    let vanaf = 0;
+    let pagina = 1000;
+
+    while(true){
+
+        let resultaat = await syncClient
+            .from(tabel)
+            .select("*")
+            .eq("huishouden_id", syncHuishouden.id)
+            .range(vanaf, vanaf + pagina - 1);
+
+        if(resultaat.error){
+            throw resultaat.error;
+        }
+
+        let rijen = resultaat.data || [];
+
+        alles = alles.concat(rijen);
+
+        if(rijen.length < pagina){
+            break;
+        }
+
+        vanaf += pagina;
+
+    }
+
+    return alles;
+
+}
+
+
+async function syncCloudData(){
+
+    let resultaten = await Promise.all([
+        syncCloudTabel("horeca_restaurants"),
+        syncCloudTabel("horeca_bezoeken"),
+        syncCloudTabel("horeca_ideeen"),
+        syncCloudTabel("horeca_fotos")
+    ]);
+
+    return {
+        restaurants: resultaten[0],
+        bezoeken: resultaten[1],
+        ideeen: resultaten[2],
+        fotos: resultaten[3]
+    };
+
+}
+
+
+function syncCloudAantallen(cloud){
+
+    function actief(rijen){
+
+        return rijen.filter(function(rij){
+            return !rij.verwijderd_op;
+        }).length;
+
+    }
+
+    return {
+        restaurants: actief(cloud.restaurants),
+        bezoeken: actief(cloud.bezoeken),
+        ideeen: actief(cloud.ideeen),
+        fotos: actief(cloud.fotos)
+    };
+
+}
+
+
+function syncNaarMap(rijen){
+
+    let map = {};
+
+    rijen.forEach(function(rij){
+        map[String(rij.id)] = rij;
+    });
+
+    return map;
+
+}
+
+
+/* =====================================================
+   RECORDS OMZETTEN
+   ===================================================== */
+
+function syncRestaurantNaarCloud(restaurant, nu){
+
+    return {
+        id: syncIdNaarCloud(restaurant.id),
+        huishouden_id: syncHuishouden.id,
+        naam: restaurant.naam || "",
+        gemeente: restaurant.gemeente || null,
+        keuken: restaurant.keuken || null,
+        favoriet: !!restaurant.favoriet,
+        verborgen: !!restaurant.verborgen,
+        lat: syncGetalOfNull(restaurant.lat),
+        lng: syncGetalOfNull(restaurant.lng),
+        score_legacy:
+            syncGetalOfNull(restaurant.score),
+        bijgewerkt_op:
+            restaurant.bijgewerktOp || nu,
+        verwijderd_op: null
+    };
+
+}
+
+
+function syncBezoekNaarCloud(bezoek, nu){
+
+    return {
+        id: syncIdNaarCloud(bezoek.id),
+        huishouden_id: syncHuishouden.id,
+        restaurant_id:
+            syncIdNaarCloud(bezoek.restaurantId),
+        datum: syncDatumAlleen(bezoek.datum),
+        score: syncGetalOfNull(bezoek.score),
+        opmerking: bezoek.opmerking || null,
+        bijgewerkt_op:
+            bezoek.bijgewerktOp || nu,
+        verwijderd_op: null
+    };
+
+}
+
+
+function syncIdeeNaarCloud(idee, nu){
+
+    return {
+        id: syncIdNaarCloud(idee.id),
+        huishouden_id: syncHuishouden.id,
+        tekst: idee.tekst || "",
+        datum: syncDatumAlleen(idee.datum),
+        bijgewerkt_op:
+            idee.bijgewerktOp || nu,
+        verwijderd_op: null
+    };
+
+}
+
+
+function syncRestaurantNaarLokaal(rij){
+
+    let restaurant = {
+        id: syncIdNaarLokaal(rij.id),
+        naam: rij.naam || "",
+        gemeente: rij.gemeente || "",
+        keuken: rij.keuken || "",
+        favoriet: !!rij.favoriet,
+        verborgen: !!rij.verborgen,
+        bijgewerktOp: rij.bijgewerkt_op
+    };
+
+    if(rij.lat !== null && rij.lat !== undefined){
+        restaurant.lat = rij.lat;
+    }
+
+    if(rij.lng !== null && rij.lng !== undefined){
+        restaurant.lng = rij.lng;
+    }
+
+    if(
+        rij.score_legacy !== null &&
+        rij.score_legacy !== undefined
+    ){
+        restaurant.score = rij.score_legacy;
+    }
+
+    return restaurant;
+
+}
+
+
+function syncBezoekNaarLokaal(rij){
+
+    return {
+        id: syncIdNaarLokaal(rij.id),
+        restaurantId:
+            syncIdNaarLokaal(rij.restaurant_id),
+        datum: rij.datum || "",
+        score:
+            rij.score === null ||
+            rij.score === undefined
+                ? ""
+                : rij.score,
+        opmerking: rij.opmerking || "",
+        bijgewerktOp: rij.bijgewerkt_op
+    };
+
+}
+
+
+function syncIdeeNaarLokaal(rij){
+
+    return {
+        id: syncIdNaarLokaal(rij.id),
+        tekst: rij.tekst || "",
+        datum: rij.datum || "",
+        bijgewerktOp: rij.bijgewerkt_op
+    };
+
+}
+
+
+/* =====================================================
+   FOTO'S: DATA-URL <-> BLOB
+   ===================================================== */
+
+function syncDataUrlNaarBlob(dataUrl){
+
+    let delen = String(dataUrl).split(",");
+
+    if(delen.length < 2){
+        throw new Error("Ongeldige foto-data");
+    }
+
+    let kop = delen[0];
+    let mimeMatch = kop.match(/data:([^;]+)/);
+    let mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+
+    let binair = atob(delen.slice(1).join(","));
+    let bytes = new Uint8Array(binair.length);
+
+    for(let i = 0; i < binair.length; i++){
+        bytes[i] = binair.charCodeAt(i);
+    }
+
+    return {
+        blob: new Blob([bytes], { type: mime }),
+        mime: mime
+    };
+
+}
+
+
+function syncExtensie(mime, dataUrl){
+
+    let bekend = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+        "image/heic": "heic",
+        "image/heif": "heif"
+    };
+
+    if(bekend[mime]){
+        return bekend[mime];
+    }
+
+    let match =
+        String(dataUrl).match(/^data:image\/([a-z0-9]+)/i);
+
+    return match ? match[1].toLowerCase() : "jpg";
+
+}
+
+
+function syncBlobNaarDataUrl(blob){
+
+    return new Promise(function(resolve, reject){
+
+        let reader = new FileReader();
+
+        reader.onload = function(){
+            resolve(reader.result);
+        };
+
+        reader.onerror = function(){
+            reject(reader.error);
+        };
+
+        reader.readAsDataURL(blob);
+
+    });
+
+}
+
+
+/* =====================================================
+   VERWIJDERWACHTRIJ VERWERKEN
+   ===================================================== */
+
+async function syncSoftDelete(tabel, ids, nu){
+
+    if(ids.length === 0){
+        return;
+    }
+
+    let resultaat = await syncClient
+        .from(tabel)
+        .update({ verwijderd_op: nu })
+        .eq("huishouden_id", syncHuishouden.id)
+        .in("id", ids);
+
+    if(resultaat.error){
+        throw resultaat.error;
+    }
+
+}
+
+
+async function syncWachtrijVerwerken(cloud, nu){
+
+    let wachtrij = syncWachtrij();
+
+    if(wachtrij.length === 0){
+        return 0;
+    }
+
+    let restaurantIds = [];
+    let bezoekIds = [];
+    let ideeIds = [];
+    let fotoIds = [];
+
+    wachtrij.forEach(function(item){
+
+        if(item.type === "restaurant"){
+            restaurantIds.push(item.id);
+        }
+        else if(item.type === "bezoek"){
+            bezoekIds.push(item.id);
+        }
+        else if(item.type === "idee"){
+            ideeIds.push(item.id);
+        }
+        else if(item.type === "foto"){
+            fotoIds.push(item.id);
+        }
+
+    });
+
+    /* Kinderen van verwijderde restaurants/bezoeken
+       ook soft-deleten, anders komen ze bij de pull
+       als wezen terug. */
+
+    cloud.bezoeken.forEach(function(bezoek){
+
+        if(
+            restaurantIds.indexOf(
+                String(bezoek.restaurant_id)
+            ) !== -1 &&
+            bezoekIds.indexOf(String(bezoek.id)) === -1
+        ){
+            bezoekIds.push(String(bezoek.id));
+        }
+
+    });
+
+    cloud.fotos.forEach(function(foto){
+
+        let ouderWeg =
+            (
+                foto.restaurant_id &&
+                restaurantIds.indexOf(
+                    String(foto.restaurant_id)
+                ) !== -1
+            ) ||
+            (
+                foto.bezoek_id &&
+                bezoekIds.indexOf(
+                    String(foto.bezoek_id)
+                ) !== -1
+            );
+
+        if(
+            ouderWeg &&
+            fotoIds.indexOf(String(foto.id)) === -1
+        ){
+            fotoIds.push(String(foto.id));
+        }
+
+    });
+
+    await syncSoftDelete(
+        "horeca_fotos", fotoIds, nu
+    );
+
+    await syncSoftDelete(
+        "horeca_bezoeken", bezoekIds, nu
+    );
+
+    await syncSoftDelete(
+        "horeca_restaurants", restaurantIds, nu
+    );
+
+    await syncSoftDelete(
+        "horeca_ideeen", ideeIds, nu
+    );
+
+    /* Lokale cloud-kopie bijwerken zodat de pull
+       hieronder de verwijderingen meteen ziet. */
+
+    function markeer(rijen, ids){
+
+        rijen.forEach(function(rij){
+
+            if(ids.indexOf(String(rij.id)) !== -1){
+                rij.verwijderd_op = nu;
+            }
+
+        });
+
+    }
+
+    markeer(cloud.restaurants, restaurantIds);
+    markeer(cloud.bezoeken, bezoekIds);
+    markeer(cloud.ideeen, ideeIds);
+    markeer(cloud.fotos, fotoIds);
+
+    syncWachtrijBewaren([]);
+
+    return wachtrij.length;
+
+}
+
+
+/* =====================================================
+   UPLOADEN (lokaal -> cloud)
+   ===================================================== */
+
+function syncMoetUploaden(lokaal, cloudRij){
+
+    if(!cloudRij){
+        return true;
+    }
+
+    let lokaleTijd = syncTijd(lokaal.bijgewerktOp);
+    let cloudTijd = syncTijd(cloudRij.bijgewerkt_op);
+
+    if(cloudRij.verwijderd_op){
+
+        /* Alleen terug tot leven wekken als het lokale
+           record aantoonbaar nieuwer is dan de
+           verwijdering. */
+
+        return lokaleTijd >
+            syncTijd(cloudRij.verwijderd_op);
+
+    }
+
+    if(!lokaleTijd){
+
+        /* Oud record zonder tijdstempel dat al in de
+           cloud staat: cloud wint, niets overschrijven. */
+
+        return false;
+
+    }
+
+    return lokaleTijd > cloudTijd;
+
+}
+
+
+async function syncUpsertInStukken(tabel, rijen){
+
+    let stuk = 200;
+
+    for(let i = 0; i < rijen.length; i += stuk){
+
+        let deel = rijen.slice(i, i + stuk);
+
+        let resultaat = await syncClient
+            .from(tabel)
+            .upsert(deel, { onConflict: "id" });
+
+        if(resultaat.error){
+            throw resultaat.error;
+        }
+
+    }
+
+    return rijen.length;
+
+}
+
+
+async function syncUploaden(lokaal, cloud, nu, voortgang){
+
+    let geupload = {
+        restaurants: 0,
+        bezoeken: 0,
+        ideeen: 0,
+        fotos: 0
+    };
+
+    let fouten = [];
+
+    let cloudRestaurants = syncNaarMap(cloud.restaurants);
+    let cloudBezoeken = syncNaarMap(cloud.bezoeken);
+    let cloudIdeeen = syncNaarMap(cloud.ideeen);
+    let cloudFotos = syncNaarMap(cloud.fotos);
+
+    /* Restaurants eerst (bezoeken verwijzen ernaar). */
+
+    let restaurantRijen = lokaal.restaurants
+        .filter(function(restaurant){
+
+            return syncMoetUploaden(
+                restaurant,
+                cloudRestaurants[String(restaurant.id)]
+            );
+
+        })
+        .map(function(restaurant){
+            return syncRestaurantNaarCloud(restaurant, nu);
+        });
+
+    geupload.restaurants = await syncUpsertInStukken(
+        "horeca_restaurants",
+        restaurantRijen
+    );
+
+    let bezoekRijen = lokaal.bezoeken
+        .filter(function(bezoek){
+
+            return syncMoetUploaden(
+                bezoek,
+                cloudBezoeken[String(bezoek.id)]
+            );
+
+        })
+        .map(function(bezoek){
+            return syncBezoekNaarCloud(bezoek, nu);
+        });
+
+    geupload.bezoeken = await syncUpsertInStukken(
+        "horeca_bezoeken",
+        bezoekRijen
+    );
+
+    let ideeRijen = lokaal.ideeen
+        .filter(function(idee){
+
+            return syncMoetUploaden(
+                idee,
+                cloudIdeeen[String(idee.id)]
+            );
+
+        })
+        .map(function(idee){
+            return syncIdeeNaarCloud(idee, nu);
+        });
+
+    geupload.ideeen = await syncUpsertInStukken(
+        "horeca_ideeen",
+        ideeRijen
+    );
+
+    /* Foto's één voor één, met voortgang. Een fout bij
+       één foto stopt de rest niet; opnieuw syncen
+       probeert alleen wat nog ontbreekt. */
+
+    let lokaleFotos = [];
+
+    lokaal.fotosRestaurant.forEach(function(foto){
+
+        lokaleFotos.push({
+            foto: foto,
+            restaurantId: foto.restaurantId,
+            bezoekId: null
+        });
+
+    });
+
+    lokaal.fotosBezoek.forEach(function(foto){
+
+        lokaleFotos.push({
+            foto: foto,
+            restaurantId: null,
+            bezoekId: foto.bezoekId
+        });
+
+    });
+
+    let teUploaden = lokaleFotos.filter(function(item){
+
+        return syncMoetUploaden(
+            item.foto,
+            cloudFotos[String(item.foto.id)]
+        );
+
+    });
+
+    for(let i = 0; i < teUploaden.length; i++){
+
+        let item = teUploaden[i];
+        let foto = item.foto;
+
+        voortgang(
+            syncTekst("syncFotoUpload", {
+                huidig: i + 1,
+                totaal: teUploaden.length
+            })
+        );
+
+        try{
+
+            if(!foto.data){
+                throw new Error("Foto zonder data");
+            }
+
+            let omgezet = syncDataUrlNaarBlob(foto.data);
+
+            let pad =
+                syncHuishouden.id +
+                "/" +
+                syncIdNaarCloud(foto.id) +
+                "." +
+                syncExtensie(omgezet.mime, foto.data);
+
+            let upload = await syncClient.storage
+                .from(SYNC_BUCKET)
+                .upload(pad, omgezet.blob, {
+                    contentType: omgezet.mime,
+                    upsert: true
+                });
+
+            if(upload.error){
+                throw upload.error;
+            }
+
+            let rij = {
+                id: syncIdNaarCloud(foto.id),
+                huishouden_id: syncHuishouden.id,
+                restaurant_id:
+                    item.restaurantId === null ||
+                    item.restaurantId === undefined
+                        ? null
+                        : syncIdNaarCloud(item.restaurantId),
+                bezoek_id:
+                    item.bezoekId === null ||
+                    item.bezoekId === undefined
+                        ? null
+                        : syncIdNaarCloud(item.bezoekId),
+                storage_pad: pad,
+                datum: syncDatumAlleen(foto.datum),
+                bijgewerkt_op: foto.bijgewerktOp || nu,
+                verwijderd_op: null
+            };
+
+            let resultaat = await syncClient
+                .from("horeca_fotos")
+                .upsert(rij, { onConflict: "id" });
+
+            if(resultaat.error){
+                throw resultaat.error;
+            }
+
+            geupload.fotos++;
+
+        }
+        catch(fout){
+
+            console.error(
+                "Foto uploaden mislukt:",
+                foto.id,
+                fout
+            );
+
+            fouten.push(
+                syncTekst("syncFotoUploadFout", {
+                    id: foto.id,
+                    melding:
+                        fout.message || String(fout)
+                })
+            );
+
+        }
+
+    }
+
+    return {
+        geupload: geupload,
+        fouten: fouten
+    };
+
+}
+
+
+/* =====================================================
+   OPHALEN (cloud -> lokaal)
+   ===================================================== */
+
+async function syncLokaalVerwijderenMetKinderen(
+    lokaal,
+    verwijderdeRestaurantIds,
+    verwijderdeBezoekIds
+){
+
+    let bezoekIds = {};
+
+    Object.keys(verwijderdeBezoekIds).forEach(function(id){
+        bezoekIds[String(id)] = true;
+    });
+
+    for(let i = 0; i < lokaal.bezoeken.length; i++){
+
+        let bezoek = lokaal.bezoeken[i];
+
+        if(
+            verwijderdeRestaurantIds[
+                String(bezoek.restaurantId)
+            ]
+        ){
+            bezoekIds[String(bezoek.id)] = true;
+        }
+
+    }
+
+    for(let i = 0; i < lokaal.fotosRestaurant.length; i++){
+
+        let foto = lokaal.fotosRestaurant[i];
+
+        if(
+            verwijderdeRestaurantIds[
+                String(foto.restaurantId)
+            ]
+        ){
+
+            await syncStoreVerwijder(
+                "fotosRestaurant",
+                foto.id
+            );
+
+        }
+
+    }
+
+    for(let i = 0; i < lokaal.fotosBezoek.length; i++){
+
+        let foto = lokaal.fotosBezoek[i];
+
+        if(bezoekIds[String(foto.bezoekId)]){
+
+            await syncStoreVerwijder(
+                "fotosBezoek",
+                foto.id
+            );
+
+        }
+
+    }
+
+    let bezoekIdLijst = Object.keys(bezoekIds);
+
+    for(let i = 0; i < bezoekIdLijst.length; i++){
+
+        await syncStoreVerwijder(
+            "bezoeken",
+            syncIdNaarLokaal(bezoekIdLijst[i])
+        );
+
+    }
+
+    let restaurantIdLijst =
+        Object.keys(verwijderdeRestaurantIds);
+
+    for(let i = 0; i < restaurantIdLijst.length; i++){
+
+        await syncStoreVerwijder(
+            "restaurants",
+            syncIdNaarLokaal(restaurantIdLijst[i])
+        );
+
+    }
+
+}
+
+
+async function syncDownloaden(lokaal, cloud, voortgang){
+
+    let gedownload = {
+        restaurants: 0,
+        bezoeken: 0,
+        ideeen: 0,
+        fotos: 0
+    };
+
+    let fouten = [];
+
+    let lokaleRestaurants =
+        syncNaarMap(lokaal.restaurants);
+    let lokaleBezoeken =
+        syncNaarMap(lokaal.bezoeken);
+    let lokaleIdeeen =
+        syncNaarMap(lokaal.ideeen);
+
+    let lokaleFotos = {};
+
+    lokaal.fotosRestaurant.forEach(function(foto){
+        lokaleFotos[String(foto.id)] = foto;
+    });
+
+    lokaal.fotosBezoek.forEach(function(foto){
+        lokaleFotos[String(foto.id)] = foto;
+    });
+
+    function moetDownloaden(cloudRij, lokaalRecord){
+
+        if(!lokaalRecord){
+            return true;
+        }
+
+        return syncTijd(cloudRij.bijgewerkt_op) >
+            syncTijd(lokaalRecord.bijgewerktOp);
+
+    }
+
+    /* Verwijderingen eerst verwerken. */
+
+    let verwijderdeRestaurants = {};
+    let verwijderdeBezoeken = {};
+
+    cloud.restaurants.forEach(function(rij){
+
+        if(rij.verwijderd_op){
+            verwijderdeRestaurants[String(rij.id)] = true;
+        }
+
+    });
+
+    cloud.bezoeken.forEach(function(rij){
+
+        if(rij.verwijderd_op){
+            verwijderdeBezoeken[String(rij.id)] = true;
+        }
+
+    });
+
+    await syncLokaalVerwijderenMetKinderen(
+        lokaal,
+        verwijderdeRestaurants,
+        verwijderdeBezoeken
+    );
+
+    for(let i = 0; i < cloud.ideeen.length; i++){
+
+        let rij = cloud.ideeen[i];
+
+        if(rij.verwijderd_op){
+
+            await syncStoreVerwijder(
+                "ideeen",
+                syncIdNaarLokaal(rij.id)
+            );
+
+        }
+
+    }
+
+    for(let i = 0; i < cloud.fotos.length; i++){
+
+        let rij = cloud.fotos[i];
+
+        if(rij.verwijderd_op){
+
+            await syncStoreVerwijder(
+                "fotosRestaurant",
+                syncIdNaarLokaal(rij.id)
+            );
+
+            await syncStoreVerwijder(
+                "fotosBezoek",
+                syncIdNaarLokaal(rij.id)
+            );
+
+        }
+
+    }
+
+    /* Actieve records mergen. */
+
+    for(let i = 0; i < cloud.restaurants.length; i++){
+
+        let rij = cloud.restaurants[i];
+
+        if(rij.verwijderd_op){
+            continue;
+        }
+
+        if(
+            moetDownloaden(
+                rij,
+                lokaleRestaurants[String(rij.id)]
+            )
+        ){
+
+            await syncStoreZet(
+                "restaurants",
+                syncRestaurantNaarLokaal(rij)
+            );
+
+            gedownload.restaurants++;
+
+        }
+
+    }
+
+    for(let i = 0; i < cloud.bezoeken.length; i++){
+
+        let rij = cloud.bezoeken[i];
+
+        if(
+            rij.verwijderd_op ||
+            verwijderdeRestaurants[
+                String(rij.restaurant_id)
+            ]
+        ){
+            continue;
+        }
+
+        if(
+            moetDownloaden(
+                rij,
+                lokaleBezoeken[String(rij.id)]
+            )
+        ){
+
+            await syncStoreZet(
+                "bezoeken",
+                syncBezoekNaarLokaal(rij)
+            );
+
+            gedownload.bezoeken++;
+
+        }
+
+    }
+
+    for(let i = 0; i < cloud.ideeen.length; i++){
+
+        let rij = cloud.ideeen[i];
+
+        if(rij.verwijderd_op){
+            continue;
+        }
+
+        if(
+            moetDownloaden(
+                rij,
+                lokaleIdeeen[String(rij.id)]
+            )
+        ){
+
+            await syncStoreZet(
+                "ideeen",
+                syncIdeeNaarLokaal(rij)
+            );
+
+            gedownload.ideeen++;
+
+        }
+
+    }
+
+    /* Foto's downloaden die lokaal ontbreken of
+       nieuwer zijn in de cloud. */
+
+    let teDownloaden = cloud.fotos.filter(function(rij){
+
+        if(rij.verwijderd_op){
+            return false;
+        }
+
+        if(
+            rij.restaurant_id &&
+            verwijderdeRestaurants[
+                String(rij.restaurant_id)
+            ]
+        ){
+            return false;
+        }
+
+        if(
+            rij.bezoek_id &&
+            verwijderdeBezoeken[String(rij.bezoek_id)]
+        ){
+            return false;
+        }
+
+        return moetDownloaden(
+            rij,
+            lokaleFotos[String(rij.id)]
+        );
+
+    });
+
+    for(let i = 0; i < teDownloaden.length; i++){
+
+        let rij = teDownloaden[i];
+
+        voortgang(
+            syncTekst("syncFotoDownload", {
+                huidig: i + 1,
+                totaal: teDownloaden.length
+            })
+        );
+
+        try{
+
+            let download = await syncClient.storage
+                .from(SYNC_BUCKET)
+                .download(rij.storage_pad);
+
+            if(download.error){
+                throw download.error;
+            }
+
+            let dataUrl =
+                await syncBlobNaarDataUrl(download.data);
+
+            let foto = {
+                id: syncIdNaarLokaal(rij.id),
+                data: dataUrl,
+                datum: rij.datum || "",
+                bijgewerktOp: rij.bijgewerkt_op
+            };
+
+            if(rij.restaurant_id){
+
+                foto.restaurantId =
+                    syncIdNaarLokaal(rij.restaurant_id);
+
+                await syncStoreZet(
+                    "fotosRestaurant",
+                    foto
+                );
+
+            }
+            else{
+
+                foto.bezoekId =
+                    syncIdNaarLokaal(rij.bezoek_id);
+
+                await syncStoreZet(
+                    "fotosBezoek",
+                    foto
+                );
+
+            }
+
+            gedownload.fotos++;
+
+        }
+        catch(fout){
+
+            console.error(
+                "Foto downloaden mislukt:",
+                rij.id,
+                fout
+            );
+
+            fouten.push(
+                syncTekst("syncFotoDownloadFout", {
+                    id: rij.id,
+                    melding:
+                        fout.message || String(fout)
+                })
+            );
+
+        }
+
+    }
+
+    return {
+        gedownload: gedownload,
+        fouten: fouten
+    };
+
+}
+
+
+/* =====================================================
+   UI VERVERSEN NA SYNC
+   ===================================================== */
+
+function syncUiVerversen(){
+
+    try{
+
+        restaurantsOphalen(function(data){
+
+            restaurants = data;
+
+            if(typeof toonRestaurants === "function"){
+                toonRestaurants();
+            }
+
+        });
+
+        if(typeof toonIdeeen === "function"){
+            toonIdeeen();
+        }
+
+    }
+    catch(fout){
+
+        console.error("UI verversen mislukt:", fout);
+
+    }
+
+}
+
+
+/* =====================================================
+   SYNCHRONISEREN
+   ===================================================== */
+
+async function synchroniseerNu(automatisch){
+
+    if(syncBezig){
+        return;
+    }
+
+    let client = syncClientMaken();
+
+    if(!client){
+
+        syncStatus(t("syncNietBeschikbaar"), "fout");
+        return;
+
+    }
+
+    if(!syncGebruiker){
+
+        syncStatus(t("syncEerstInloggen"), "fout");
+        return;
+
+    }
+
+    syncBezig = true;
+    syncKnoppenBijwerken();
+    syncStatus(t("syncBezig"), "");
+
+    try{
+
+        if(!syncHuishouden){
+            await syncHuishoudenOphalen();
+        }
+
+        if(!syncHuishouden){
+
+            syncStatus(t("syncGeenHuishouden"), "fout");
+            return;
+
+        }
+
+        let nu = new Date().toISOString();
+
+        let lokaalVoor = await syncLokaleData();
+        let aantallenLokaalVoor =
+            syncLokaleAantallen(lokaalVoor);
+
+        let cloud = await syncCloudData();
+        let aantallenCloudVoor =
+            syncCloudAantallen(cloud);
+
+        let eersteSync =
+            aantallenCloudVoor.restaurants === 0 &&
+            aantallenCloudVoor.bezoeken === 0 &&
+            aantallenCloudVoor.ideeen === 0 &&
+            aantallenCloudVoor.fotos === 0 &&
+            (
+                aantallenLokaalVoor.restaurants > 0 ||
+                aantallenLokaalVoor.bezoeken > 0 ||
+                aantallenLokaalVoor.ideeen > 0 ||
+                aantallenLokaalVoor.fotos > 0
+            );
+
+        syncStatus(
+            (eersteSync
+                ? t("syncEersteKeer") + " "
+                : "") +
+            syncTekst("syncVoor", {
+                lokaal:
+                    syncAantallenTekst(aantallenLokaalVoor),
+                cloud:
+                    syncAantallenTekst(aantallenCloudVoor)
+            }),
+            ""
+        );
+
+        await syncWachtrijVerwerken(cloud, nu);
+
+        let uploadResultaat = await syncUploaden(
+            lokaalVoor,
+            cloud,
+            nu,
+            function(tekst){
+                syncStatus(tekst, "");
+            }
+        );
+
+        /* Cloud opnieuw ophalen zodat de pull de
+           zopas geüploade records (met server-
+           tijdstempels) ook ziet en lokaal stempelt. */
+
+        cloud = await syncCloudData();
+
+        let lokaalNaUpload = await syncLokaleData();
+
+        let downloadResultaat = await syncDownloaden(
+            lokaalNaUpload,
+            cloud,
+            function(tekst){
+                syncStatus(tekst, "");
+            }
+        );
+
+        let lokaalNa = await syncLokaleData();
+        let aantallenLokaalNa =
+            syncLokaleAantallen(lokaalNa);
+        let aantallenCloudNa =
+            syncCloudAantallen(cloud);
+
+        let fouten =
+            uploadResultaat.fouten.concat(
+                downloadResultaat.fouten
+            );
+
+        try{
+
+            localStorage.setItem(
+                SYNC_LAATSTE_KEY,
+                new Date().toISOString()
+            );
+
+        }
+        catch(e){}
+
+        let samenvatting = syncTekst("syncKlaarSamenvatting", {
+            geuploadRestaurants:
+                uploadResultaat.geupload.restaurants,
+            geuploadBezoeken:
+                uploadResultaat.geupload.bezoeken,
+            geuploadIdeeen:
+                uploadResultaat.geupload.ideeen,
+            geuploadFotos:
+                uploadResultaat.geupload.fotos,
+            gedownloadRestaurants:
+                downloadResultaat.gedownload.restaurants,
+            gedownloadBezoeken:
+                downloadResultaat.gedownload.bezoeken,
+            gedownloadIdeeen:
+                downloadResultaat.gedownload.ideeen,
+            gedownloadFotos:
+                downloadResultaat.gedownload.fotos,
+            lokaal:
+                syncAantallenTekst(aantallenLokaalNa),
+            cloud:
+                syncAantallenTekst(aantallenCloudNa)
+        });
+
+        if(fouten.length > 0){
+
+            syncStatus(
+                samenvatting +
+                " " +
+                syncTekst("syncMetFouten", {
+                    aantal: fouten.length,
+                    fouten: fouten.join(" · ")
+                }),
+                "fout"
+            );
+
+        }
+        else{
+
+            syncStatus(samenvatting, "ok");
+
+        }
+
+        syncUiVerversen();
+
+    }
+    catch(fout){
+
+        console.error("Synchroniseren mislukt:", fout);
+
+        syncStatus(
+            syncTekst("syncFout", {
+                melding:
+                    fout && fout.message
+                        ? fout.message
+                        : String(fout)
+            }),
+            "fout"
+        );
+
+    }
+    finally{
+
+        syncBezig = false;
+        syncKnoppenBijwerken();
+
+    }
+
+}
+
+
+/* =====================================================
+   START
+   ===================================================== */
+
+document.addEventListener(
+    "DOMContentLoaded",
+    function(){
+
+        syncKnoppenBijwerken();
+        syncSessieControleren(true);
+
+    }
+);
