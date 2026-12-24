@@ -247,6 +247,16 @@ function backupMaken(){
 
 function backupHerstellen(event){
 
+    /* Back-up terugzetten vervangt alle lokale data:
+       alleen de eigenaar (of uitgelogd lokaal). */
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        event.target.value = "";
+        return;
+    }
+
     let bestand =
         event.target.files[0];
 
