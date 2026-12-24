@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=36"
+        href="style.css?v=37"
     >
 
     <link
@@ -259,21 +259,17 @@
         >
 
 
-        <!-- Actieve filters (v2.13): alleen zichtbaar
-             als in-de-buurt of wenslijst aanstaat, zodat
-             je ze bovenaan meteen weer uit kan zetten.
-             De knoppen zelf staan onder de lijst. -->
+        <!-- Actieve filter (v2.13): alleen zichtbaar
+             als in-de-buurt aanstaat, zodat je het
+             bovenaan meteen weer uit kan zetten.
+             De knoppen zelf staan onder de lijst.
+             De wenslijst heeft sinds v2.14 een eigen
+             pagina en staat niet in deze lijst. -->
         <div id="actiefFilterChips" class="actief-filter-chips hidden">
             <button
                 id="chipInDeBuurt"
                 class="actief-filter-chip hidden"
                 onclick="inDeBuurtUit()"
-            ></button>
-
-            <button
-                id="chipWenslijst"
-                class="actief-filter-chip hidden"
-                onclick="wenslijstFilterWisselen()"
             ></button>
         </div>
 
@@ -305,8 +301,7 @@
             <button
                 id="wenslijstFilterKnop"
                 class="in-de-buurt-knop wenslijst-filter-knop horeca-onderaan-knop"
-                onclick="wenslijstFilterWisselen()"
-                aria-pressed="false"
+                onclick="toonWenslijstPagina()"
             >
                 📌 Nog te bezoeken (0)
             </button>
@@ -773,6 +768,49 @@
 
 
     <!-- =====================================================
+         NOG TE BEZOEKEN / WENSLIJST (v2.14)
+         Aparte pagina zoals de verborgen zaken:
+         wenslijstzaken staan bewust NIET in de
+         algemene lijst.
+         ===================================================== -->
+
+    <section
+        id="wenslijstPage"
+        class="hidden"
+    >
+
+        <button
+            onclick="terugNaarLijst()"
+            data-i18n="terug"
+        >
+            ← Terug
+        </button>
+
+        <h2>
+            📌 <span data-i18n="wenslijst">
+                Nog te bezoeken
+            </span>
+        </h2>
+
+        <p data-i18n="wenslijstUitleg">
+            Zaken die je nog wil bezoeken. Ze staan niet
+            in de algemene lijst; zodra je een bezoek
+            registreert, verhuizen ze daarheen.
+        </p>
+
+        <p
+            id="wenslijstDeelStatus"
+            class="deel-status hidden"
+            aria-live="polite"
+        ></p>
+
+        <div id="wenslijstLijst"></div>
+
+    </section>
+
+
+
+    <!-- =====================================================
          FAVORIETEN
          ===================================================== -->
 
@@ -1211,33 +1249,33 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=36"></script>
+<script src="js/database.js?v=37"></script>
 
-<script src="js/i18n.js?v=36"></script>
+<script src="js/i18n.js?v=37"></script>
 
-<script src="js/ui.js?v=36"></script>
+<script src="js/ui.js?v=37"></script>
 
-<script src="js/restaurants.js?v=36"></script>
+<script src="js/restaurants.js?v=37"></script>
 
-<script src="js/bezoeken.js?v=36"></script>
+<script src="js/bezoeken.js?v=37"></script>
 
-<script src="js/backup.js?v=36"></script>
+<script src="js/backup.js?v=37"></script>
 
-<script src="js/ideeen.js?v=36"></script>
+<script src="js/ideeen.js?v=37"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=36"></script>
+<script src="js/sync.js?v=37"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=36"></script>
+<script src="js/kaart.js?v=37"></script>
 
-<script src="js/statistieken.js?v=36"></script>
+<script src="js/statistieken.js?v=37"></script>
 
-<script src="js/app.js?v=36"></script>
+<script src="js/app.js?v=37"></script>
 
 
 
