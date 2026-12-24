@@ -388,6 +388,7 @@ let naamVoorstelTimer = null;
 let naamVoorstelVolgnummer = 0;
 let naamVoorstelAbort = null;
 let gekozenVoorstelLocatie = null;
+let gekozenVoorstelAdres = "";
 
 
 function naamVoorstelUrl(zoekterm, gemeente){
@@ -480,6 +481,28 @@ function voorstelAdresTekst(resultaat){
 }
 
 
+/* Melding van de overgenomen locatie tonen. Blijft
+   staan als de naam daarna aangepast wordt: de
+   overgenomen coördinaten/gemeente blijven gelden
+   tot een ander voorstel gekozen wordt. */
+function naamVoorstelGekozenMelding(blok){
+
+    if(!blok || !gekozenVoorstelLocatie){
+        return;
+    }
+
+    let melding = document.createElement("p");
+    melding.className = "naam-voorstel-gekozen";
+    melding.textContent =
+        t("naamLocatieOvergenomen").replace(
+            "{adres}",
+            gekozenVoorstelAdres
+        );
+    blok.appendChild(melding);
+
+}
+
+
 function naamVoorstellenVerbergen(){
 
     let blok =
@@ -487,7 +510,13 @@ function naamVoorstellenVerbergen(){
 
     if(blok){
         blok.innerHTML = "";
-        blok.classList.add("hidden");
+        if(gekozenVoorstelLocatie){
+            blok.classList.remove("hidden");
+            naamVoorstelGekozenMelding(blok);
+        }
+        else{
+            blok.classList.add("hidden");
+        }
     }
 
 }
@@ -504,6 +533,7 @@ function naamVoorstellenTonen(resultaten){
 
     blok.innerHTML = "";
     blok.classList.remove("hidden");
+    naamVoorstelGekozenMelding(blok);
 
     if(!resultaten || resultaten.length === 0){
 
@@ -568,6 +598,8 @@ function naamVoorstelKiezen(resultaat){
         lat: Number(resultaat.lat),
         lng: Number(resultaat.lon)
     };
+    gekozenVoorstelAdres =
+        voorstelAdresTekst(resultaat);
 
     let blok =
         document.getElementById("naamVoorstellen");
@@ -576,15 +608,7 @@ function naamVoorstelKiezen(resultaat){
 
         blok.innerHTML = "";
         blok.classList.remove("hidden");
-
-        let melding = document.createElement("p");
-        melding.className = "naam-voorstel-gekozen";
-        melding.textContent =
-            t("naamLocatieOvergenomen").replace(
-                "{adres}",
-                voorstelAdresTekst(resultaat)
-            );
-        blok.appendChild(melding);
+        naamVoorstelGekozenMelding(blok);
 
     }
 
@@ -593,10 +617,10 @@ function naamVoorstelKiezen(resultaat){
 
 function naamGewijzigd(){
 
-    /* Zelf verder typen na een keuze: de overgenomen
-       coördinaten horen dan niet meer zeker bij deze
-       naam, dus weg ermee. */
-    gekozenVoorstelLocatie = null;
+    /* Naam aanpassen na een keuze mag: de overgenomen
+       coördinaten en gemeente blijven staan (de naam
+       uit OSM is niet altijd zoals Lieven hem wil).
+       Alleen een ander voorstel kiezen vervangt ze. */
 
     if(
         typeof bewerkModus !== "undefined" &&
@@ -656,6 +680,7 @@ async function naamVoorstellenZoeken(zoekterm){
 
         blok.innerHTML = "";
         blok.classList.remove("hidden");
+        naamVoorstelGekozenMelding(blok);
 
         let bezig = document.createElement("p");
         bezig.className = "naam-voorstel-leeg";
@@ -716,6 +741,7 @@ async function naamVoorstellenZoeken(zoekterm){
 function naamVoorstelReset(){
 
     gekozenVoorstelLocatie = null;
+    gekozenVoorstelAdres = "";
     naamVoorstelVolgnummer++;
 
     if(naamVoorstelTimer){
