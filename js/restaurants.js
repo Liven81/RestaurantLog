@@ -346,6 +346,15 @@ function toonInDeBuurt(zoekterm){
         links.appendChild(gemeente);
         rij.appendChild(links);
 
+        if(r.wenslijst){
+
+            let pin = document.createElement("span");
+            pin.className = "wenslijst-badge";
+            pin.textContent = "📌";
+            rij.appendChild(pin);
+
+        }
+
         if(r.favoriet){
 
             let hart = document.createElement("span");
@@ -763,7 +772,56 @@ function naamVoorstelReset(){
    RESTAURANTLIJST TONEN
 ===================================================== */
 
+let wenslijstFilterActief = false;
+
+function wenslijstAantal(){
+
+    return restaurants.filter(
+        function(r){
+            return r.wenslijst === true &&
+                r.verborgen !== true;
+        }
+    ).length;
+
+}
+
+function wenslijstFilterKnopBijwerken(){
+
+    let knop = document.getElementById(
+        "wenslijstFilterKnop"
+    );
+
+    if(!knop){
+        return;
+    }
+
+    knop.textContent =
+        t("wenslijstFilter") +
+        " (" + wenslijstAantal() + ")";
+
+    knop.classList.toggle(
+        "actief", wenslijstFilterActief
+    );
+
+    knop.setAttribute(
+        "aria-pressed",
+        wenslijstFilterActief ? "true" : "false"
+    );
+
+}
+
+function wenslijstFilterWisselen(){
+
+    wenslijstFilterActief = !wenslijstFilterActief;
+
+    toonRestaurants();
+
+}
+
+
 function toonRestaurants(){
+
+    wenslijstFilterKnopBijwerken();
 
     let verborgenKnop =
         document.getElementById(
@@ -815,6 +873,13 @@ function toonRestaurants(){
                     return false;
                 }
 
+                if(
+                    wenslijstFilterActief &&
+                    r.wenslijst !== true
+                ){
+                    return false;
+                }
+
 
                 let naam =
                     (r.naam || "")
@@ -854,7 +919,9 @@ function toonRestaurants(){
 
         lijst.innerHTML =
             "<p class='geen-resultaten'>" +
-            t("geenResultaten") +
+            t(wenslijstFilterActief
+                ? "wenslijstLeeg"
+                : "geenResultaten") +
             "</p>";
 
         return;
@@ -1033,11 +1100,18 @@ else if(aantalBezoeken > 1){
                                     : ""
                                 }
 
+                                ${
+                                    r.wenslijst
+                                    ? '<span class="wenslijst-badge">📌</span>'
+                                    : ""
+                                }
+
                             </div>
 
 
                             ${
-                                aantalBezoeken > 0
+                                aantalBezoeken > 0 ||
+                                r.wenslijst
                                 ? `
                                     <div class="restaurant-info">
 
@@ -1048,6 +1122,17 @@ else if(aantalBezoeken > 1){
                                         <span class="restaurant-bezoeken">
                                             ${bezoekTekst}
                                         </span>
+
+                                        ${r.wenslijst ? `
+                                        <span class="wenslijst-tekst">
+                                            📌 ${t("wenslijst")}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            class="deel-knop-klein"
+                                            onclick="event.stopPropagation(); deelRestaurant(${r.id})"
+                                        >📤 ${t("delen")}</button>
+                                        ` : ""}
 
                                     </div>
                                 `
@@ -1088,7 +1173,17 @@ function opslaan(){
             false,
 
         verborgen:
-            false
+            false,
+
+        wenslijst:
+            !!(
+                document.getElementById(
+                    "wenslijstVinkje"
+                ) &&
+                document.getElementById(
+                    "wenslijstVinkje"
+                ).checked
+            )
 
     };
 
@@ -1167,6 +1262,8 @@ function opslaan(){
             restaurant.keuken
             ? "🍴 " + restaurant.keuken
             : "";
+
+        updateWenslijstKnop();
 
         toonPagina("detailPage");
 
@@ -1340,6 +1437,10 @@ function openRestaurant(id){
 
     updateVerbergenKnop();
 
+    updateWenslijstKnop();
+
+    deelStatusTonen("");
+
     toonBezoeken();
 
     toonRestaurantFotos();
@@ -1440,6 +1541,8 @@ function restaurantFormLeegmaken(){
     if(select){ select.value = ""; }
     let andere = document.getElementById("andereKeuken");
     if(andere){ andere.classList.add("hidden"); }
+    let vinkje = document.getElementById("wenslijstVinkje");
+    if(vinkje){ vinkje.checked = false; }
     naamVoorstelReset();
 }
 
@@ -1511,6 +1614,14 @@ function bewerken(){
         document
             .getElementById("andereKeuken")
             .classList.add("hidden");
+    }
+
+    let wensVinkje =
+        document.getElementById("wenslijstVinkje");
+
+    if(wensVinkje){
+        wensVinkje.checked =
+            huidigRestaurant.wenslijst === true;
     }
 
     restaurantFormTitel("horecazaakBewerken");
@@ -2269,5 +2380,237 @@ function sluitGroteFoto(){
 
     groteFoto.src =
         "";
+
+}
+
+
+/* =====================================================
+   WENSLIJST: NOG TE BEZOEKEN (v2.12)
+   ===================================================== */
+
+function updateWenslijstKnop(){
+
+    let knop =
+        document.getElementById("wenslijstKnop");
+
+    let badge =
+        document.getElementById("detailWenslijstBadge");
+
+    let opLijst = !!(
+        huidigRestaurant &&
+        huidigRestaurant.wenslijst === true
+    );
+
+    if(knop){
+        knop.innerHTML = opLijst
+            ? t("wenslijstVerwijderen")
+            : t("wenslijstToevoegen");
+    }
+
+    if(badge){
+        badge.textContent = opLijst
+            ? "📌 " + t("wenslijst")
+            : "";
+        badge.classList.toggle("hidden", !opLijst);
+    }
+
+}
+
+
+function wenslijstWisselen(){
+
+    if(!huidigRestaurant){
+        return;
+    }
+
+    /* Toevoegen/wijzigen mag ook een lid (Romina);
+       dit is geen verwijdering. */
+    huidigRestaurant.wenslijst =
+        huidigRestaurant.wenslijst !== true;
+
+    restaurantAanpassen(huidigRestaurant);
+
+    let index = restaurants.findIndex(
+        r => r.id === huidigRestaurant.id
+    );
+
+    if(index !== -1){
+        restaurants[index] = huidigRestaurant;
+    }
+
+    updateWenslijstKnop();
+    toonRestaurants();
+
+}
+
+
+/* =====================================================
+   DELEN (v2.12)
+   ===================================================== */
+
+function deelUrl(restaurant){
+
+    let lat = Number(restaurant.lat);
+    let lng = Number(restaurant.lng);
+
+    let query =
+        restaurant.lat !== null &&
+        restaurant.lat !== undefined &&
+        restaurant.lng !== null &&
+        restaurant.lng !== undefined &&
+        isFinite(lat) && isFinite(lng)
+            ? lat + "," + lng
+            : (
+                (restaurant.naam || "") + " " +
+                (restaurant.gemeente || "")
+            ).trim();
+
+    return "https://www.google.com/maps/search/" +
+        "?api=1&query=" + encodeURIComponent(query);
+
+}
+
+
+function deelTekstVoor(restaurant){
+
+    let tekst = t("deelTekst")
+        .replace("{naam}", restaurant.naam || "")
+        .replace(
+            "{gemeente}",
+            restaurant.gemeente || ""
+        );
+
+    if(!restaurant.gemeente){
+        tekst = tekst.replace(" ()", "");
+    }
+
+    return tekst;
+
+}
+
+
+function deelStatusTonen(tekst){
+
+    let status =
+        document.getElementById("deelStatus");
+
+    if(status){
+        status.textContent = tekst || "";
+        status.classList.toggle(
+            "hidden", !tekst
+        );
+    }
+
+}
+
+
+async function deelRestaurant(id){
+
+    let restaurant =
+        id === null || id === undefined
+            ? huidigRestaurant
+            : restaurants.find(
+                r => Number(r.id) === Number(id)
+            );
+
+    if(!restaurant){
+        return "mislukt";
+    }
+
+    let tekst = deelTekstVoor(restaurant);
+    let url = deelUrl(restaurant);
+
+    if(
+        typeof navigator !== "undefined" &&
+        navigator.share
+    ){
+
+        try{
+
+            await navigator.share({
+                title: restaurant.naam || "",
+                text: tekst,
+                url: url
+            });
+
+            return "gedeeld";
+
+        }
+        catch(fout){
+
+            if(
+                fout &&
+                fout.name === "AbortError"
+            ){
+                return "geannuleerd";
+            }
+
+            /* Anders: val terug op kopiëren. */
+
+        }
+
+    }
+
+    let volledig = tekst + "\n" + url;
+    let gekopieerd = false;
+
+    if(
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        navigator.clipboard.writeText
+    ){
+
+        try{
+            await navigator.clipboard.writeText(
+                volledig
+            );
+            gekopieerd = true;
+        }
+        catch(fout){}
+
+    }
+
+    if(!gekopieerd &&
+        typeof document !== "undefined"){
+
+        let veld =
+            document.createElement("textarea");
+
+        veld.value = volledig;
+        veld.style.position = "fixed";
+        veld.style.opacity = "0";
+        document.body.appendChild(veld);
+        veld.select();
+
+        try{
+            gekopieerd =
+                document.execCommand("copy");
+        }
+        catch(fout){}
+
+        veld.remove();
+
+    }
+
+    if(gekopieerd){
+
+        deelStatusTonen(t("deelGekopieerd"));
+
+        /* Vanuit de lijst is de detail-status niet
+           zichtbaar: dan een melding. */
+        if(
+            id !== null && id !== undefined &&
+            typeof alert === "function"
+        ){
+            alert(t("deelGekopieerd"));
+        }
+
+        return "gekopieerd";
+
+    }
+
+    deelStatusTonen(volledig);
+
+    return "mislukt";
 
 }
