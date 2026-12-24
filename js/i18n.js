@@ -54,6 +54,34 @@ const vertalingen = {
         geenResultaten:
             "Geen horecazaken gevonden.",
 
+        // IN DE BUURT (idee 2)
+        inDeBuurt: "📍 In de buurt",
+        inDeBuurtBezig: "📍 Locatie bepalen…",
+        inDeBuurtTitel: "In de buurt",
+        inDeBuurtUitleg:
+            "Gesorteerd op afstand vanaf je huidige locatie. Je locatie wordt niet bewaard of gesynchroniseerd.",
+        toonAlles: "Toon alles",
+        inDeBuurtGeenLocatie:
+            "{aantal} horecazaak/zaken zonder locatie worden niet getoond.",
+        inDeBuurtGeenZaken:
+            "Geen horecazaken met een locatie gevonden.",
+        locatieGeweigerd:
+            "Locatie geweigerd. Geef HoReCaLog toestemming voor je locatie in de instellingen van je toestel en probeer opnieuw.",
+        locatieNietBeschikbaar:
+            "Je locatie is nu niet beschikbaar. Probeer het opnieuw.",
+        locatieTimeout:
+            "Locatie bepalen duurde te lang. Probeer het opnieuw.",
+        locatieNietOndersteund:
+            "Dit toestel of deze browser ondersteunt geen locatiebepaling.",
+
+        // NAAMVOORSTELLEN OSM (idee 10)
+        naamVoorstellenZoeken: "Voorstellen zoeken…",
+        naamGeenVoorstellen: "Geen voorstellen gevonden.",
+        naamVoorstellenBron:
+            "Voorstellen via OpenStreetMap (zonder foto's). Tik een voorstel aan om naam, gemeente en locatie over te nemen, of typ gewoon zelf verder.",
+        naamLocatieOvergenomen:
+            "📍 Locatie overgenomen: {adres}",
+
 
         // FAVORIETEN
         favorieten:
@@ -469,6 +497,34 @@ bezoekMeervoud: "bezoeken",
         geenResultaten:
             "No restaurants found.",
 
+        // NEARBY (idea 2)
+        inDeBuurt: "📍 Nearby",
+        inDeBuurtBezig: "📍 Determining location…",
+        inDeBuurtTitel: "Nearby",
+        inDeBuurtUitleg:
+            "Sorted by distance from your current location. Your location is not stored or synced.",
+        toonAlles: "Show all",
+        inDeBuurtGeenLocatie:
+            "{aantal} restaurant(s) without a location are not shown.",
+        inDeBuurtGeenZaken:
+            "No restaurants with a location found.",
+        locatieGeweigerd:
+            "Location denied. Allow HoReCaLog to use your location in your device settings and try again.",
+        locatieNietBeschikbaar:
+            "Your location is currently unavailable. Please try again.",
+        locatieTimeout:
+            "Determining your location took too long. Please try again.",
+        locatieNietOndersteund:
+            "This device or browser does not support location.",
+
+        // NAME SUGGESTIONS OSM (idea 10)
+        naamVoorstellenZoeken: "Searching suggestions…",
+        naamGeenVoorstellen: "No suggestions found.",
+        naamVoorstellenBron:
+            "Suggestions via OpenStreetMap (without photos). Tap a suggestion to use its name, town and location, or just keep typing yourself.",
+        naamLocatieOvergenomen:
+            "📍 Location copied: {adres}",
+
 
         // FAVORITES
         favorieten:
@@ -883,6 +939,34 @@ bezoekMeervoud: "visits",
 
         geenResultaten:
             "Aucun établissement trouvé.",
+
+        // À PROXIMITÉ (idée 2)
+        inDeBuurt: "📍 À proximité",
+        inDeBuurtBezig: "📍 Détermination de la position…",
+        inDeBuurtTitel: "À proximité",
+        inDeBuurtUitleg:
+            "Triés par distance depuis votre position actuelle. Votre position n'est ni conservée ni synchronisée.",
+        toonAlles: "Tout afficher",
+        inDeBuurtGeenLocatie:
+            "{aantal} établissement(s) sans position ne sont pas affichés.",
+        inDeBuurtGeenZaken:
+            "Aucun établissement avec une position trouvé.",
+        locatieGeweigerd:
+            "Position refusée. Autorisez HoReCaLog à utiliser votre position dans les réglages de votre appareil, puis réessayez.",
+        locatieNietBeschikbaar:
+            "Votre position est actuellement indisponible. Réessayez.",
+        locatieTimeout:
+            "La détermination de votre position a pris trop de temps. Réessayez.",
+        locatieNietOndersteund:
+            "Cet appareil ou ce navigateur ne prend pas en charge la position.",
+
+        // SUGGESTIONS DE NOM OSM (idée 10)
+        naamVoorstellenZoeken: "Recherche de suggestions…",
+        naamGeenVoorstellen: "Aucune suggestion trouvée.",
+        naamVoorstellenBron:
+            "Suggestions via OpenStreetMap (sans photos). Touchez une suggestion pour reprendre son nom, sa commune et sa position, ou continuez simplement à taper.",
+        naamLocatieOvergenomen:
+            "📍 Position reprise : {adres}",
 
 
         // FAVORIS
