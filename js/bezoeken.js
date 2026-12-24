@@ -1120,6 +1120,13 @@ verwijderKnop.title =
 
 function bezoekVerwijderen(id){
 
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
+
 let bevestiging =
     confirm(
         t("bezoekVerwijderenBevestiging")
@@ -1528,6 +1535,13 @@ function bezoekFotoVerwijderen(
     fotoId,
     bezoekId
 ){
+
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
 
     let bevestiging =
         confirm(
