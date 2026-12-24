@@ -485,6 +485,10 @@ delen: "Delen",
 deelTekst: "🍽️ {naam} ({gemeente}) — hier moeten we eens heen!",
 deelGekopieerd: "📋 Gekopieerd! Plak het in een bericht om te delen.",
 syncWenslijstKolomOntbreekt: "ℹ️ De wenslijst synct nog niet mee: draai eenmalig supabase-wenslijst.sql in Supabase. Al de rest is wel gesynchroniseerd.",
+kaartLegendaNormaal: "Horecazaak",
+kaartLegendaWenslijst: "Nog te bezoeken",
+kaartLegendaVerborgen: "Verborgen",
+kaartBekijkZaak: "Bekijk zaak →",
 
 
     },
@@ -1009,6 +1013,10 @@ delen: "Share",
 deelTekst: "🍽️ {naam} ({gemeente}) — we should go here sometime!",
 deelGekopieerd: "📋 Copied! Paste it into a message to share.",
 syncWenslijstKolomOntbreekt: "ℹ️ The wishlist does not sync yet: run supabase-wenslijst.sql once in Supabase. Everything else did sync.",
+kaartLegendaNormaal: "Place",
+kaartLegendaWenslijst: "Still to visit",
+kaartLegendaVerborgen: "Hidden",
+kaartBekijkZaak: "View place →",
 
 
     },
@@ -1533,6 +1541,10 @@ delen: "Partager",
 deelTekst: "🍽️ {naam} ({gemeente}) — on devrait y aller un jour !",
 deelGekopieerd: "📋 Copié ! Collez-le dans un message pour partager.",
 syncWenslijstKolomOntbreekt: "ℹ️ La liste ne se synchronise pas encore : exécutez une fois supabase-wenslijst.sql dans Supabase. Tout le reste est synchronisé.",
+kaartLegendaNormaal: "Établissement",
+kaartLegendaWenslijst: "À visiter",
+kaartLegendaVerborgen: "Masqué",
+kaartBekijkZaak: "Voir l'établissement →",
 
 
     }
