@@ -20,6 +20,51 @@ let syncGebruiker = null;
 let syncHuishouden = null;
 let syncBezig = false;
 
+/* Rechten (v2.9): een lid mag toevoegen en wijzigen,
+   maar niet verwijderen/herstellen; dat kan alleen de
+   eigenaar. Uitgelogd (lokaal) blijft verwijderen
+   werken zoals voorheen. De database dwingt dit ook
+   af zodra supabase-rechten.sql gedraaid is; tot dan
+   beschermt deze UI-laag alvast. */
+let syncWachtrijGeweigerd = 0;
+
+function syncMagVerwijderen(){
+
+    if(!syncGebruiker){
+        return true;
+    }
+
+    return !!(
+        syncHuishouden &&
+        syncHuishouden.rol === "eigenaar"
+    );
+
+}
+
+function syncRechtenBijwerken(){
+
+    if(document.body){
+        document.body.classList.toggle(
+            "geen-verwijderrecht",
+            !syncMagVerwijderen()
+        );
+    }
+
+}
+
+/* Voor verwijderfuncties buiten sync.js: true als het
+   mag, anders melding tonen en false. */
+function syncVerwijderenToegestaan(){
+
+    if(syncMagVerwijderen()){
+        return true;
+    }
+
+    alert(t("rechtenAlleenEigenaar"));
+    return false;
+
+}
+
 /* Pdf-bijlagen (v2.4): zolang de SQL
    (supabase-bijlagen.sql) niet gedraaid is, bestaat
    de tabel horeca_bijlagen nog niet. Dan degradeert
@@ -174,6 +219,8 @@ function syncAantallenTekst(aantallen){
 
 
 function syncKnoppenBijwerken(){
+
+    syncRechtenBijwerken();
 
     let ingelogd = !!syncGebruiker;
 
@@ -1307,8 +1354,23 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
 
     let wachtrij = syncWachtrij();
 
+    syncWachtrijGeweigerd = 0;
+
     if(wachtrij.length === 0){
         return 0;
+    }
+
+    /* Ingelogd als lid: verwijderingen (bv. lokaal
+       gedaan vóór het inloggen) mogen niet door.
+       Wachtrij leegmaken in plaats van elke sync
+       opnieuw te falen; de pull hieronder haalt de
+       records lokaal terug. */
+    if(!syncMagVerwijderen()){
+
+        syncWachtrijGeweigerd = wachtrij.length;
+        syncWachtrijBewaren([]);
+        return 0;
+
     }
 
     let restaurantIds = [];
@@ -1437,32 +1499,60 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
 
     });
 
-    await syncSoftDelete(
-        "horeca_fotos", fotoIds, nu
-    );
-
-    /* Bijlagen alleen soft-deleten als de tabel
-       bestaat; anders blijven de wachtrij-items staan
-       tot de SQL gedraaid is. */
-    if(!cloud.bijlagenOntbreekt){
+    try{
 
         await syncSoftDelete(
-            "horeca_bijlagen", bijlageIds, nu
+            "horeca_fotos", fotoIds, nu
+        );
+
+        /* Bijlagen alleen soft-deleten als de tabel
+           bestaat; anders blijven de wachtrij-items
+           staan tot de SQL gedraaid is. */
+        if(!cloud.bijlagenOntbreekt){
+
+            await syncSoftDelete(
+                "horeca_bijlagen", bijlageIds, nu
+            );
+
+        }
+
+        await syncSoftDelete(
+            "horeca_bezoeken", bezoekIds, nu
+        );
+
+        await syncSoftDelete(
+            "horeca_restaurants", restaurantIds, nu
+        );
+
+        await syncSoftDelete(
+            "horeca_ideeen", ideeIds, nu
         );
 
     }
+    catch(fout){
 
-    await syncSoftDelete(
-        "horeca_bezoeken", bezoekIds, nu
-    );
+        /* Database weigert (rechten-SQL gedraaid en
+           dit account is geen eigenaar, bv. rol net
+           gewijzigd): niet eindeloos opnieuw proberen,
+           wachtrij leegmaken en melden. */
+        let melding = String(
+            fout && fout.message || fout
+        );
 
-    await syncSoftDelete(
-        "horeca_restaurants", restaurantIds, nu
-    );
+        if(
+            /alleen de eigenaar/i.test(melding) ||
+            String(fout && fout.code) === "42501"
+        ){
 
-    await syncSoftDelete(
-        "horeca_ideeen", ideeIds, nu
-    );
+            syncWachtrijGeweigerd = wachtrij.length;
+            syncWachtrijBewaren([]);
+            return 0;
+
+        }
+
+        throw fout;
+
+    }
 
     /* Lokale cloud-kopie bijwerken zodat de pull
        hieronder de verwijderingen meteen ziet. */
@@ -1517,6 +1607,14 @@ function syncMoetUploaden(lokaal, cloudRij){
     let cloudTijd = syncTijd(cloudRij.bijgewerkt_op);
 
     if(cloudRij.verwijderd_op){
+
+        /* Herstellen mag alleen de eigenaar: een lid
+           wekt verwijderde records nooit terug tot
+           leven, ook niet met een nieuwere lokale
+           kopie. De pull verwijdert ze lokaal. */
+        if(!syncMagVerwijderen()){
+            return false;
+        }
 
         /* Alleen terug tot leven wekken als het lokale
            record aantoonbaar nieuwer is dan de
@@ -2149,7 +2247,7 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
        de volgende sync opnieuw. Lokaal wordt hier
        nooit iets verwijderd. */
 
-    if(!fotoUploadMislukt){
+    if(!fotoUploadMislukt && syncMagVerwijderen()){
 
         let legacyIds = cloud.fotos
             .filter(function(rij){
@@ -3222,7 +3320,7 @@ async function syncOpruimKnopBijwerken(){
 
 async function syncWeesfotosOpruimen(){
 
-    if(syncBezig){
+    if(syncBezig || !syncVerwijderenToegestaan()){
         return;
     }
 
@@ -3349,7 +3447,7 @@ async function syncWeesfotosOpruimen(){
 
 async function syncLegeWeesbezoekenOpruimen(){
 
-    if(syncBezig){
+    if(syncBezig || !syncVerwijderenToegestaan()){
         return;
     }
 
@@ -3656,6 +3754,15 @@ async function synchroniseerNu(automatisch){
 
         if(weesTekst){
             samenvatting += " " + weesTekst;
+        }
+
+        if(syncWachtrijGeweigerd > 0){
+
+            samenvatting += " " + syncTekst(
+                "syncVerwijderingGeweigerd",
+                { aantal: syncWachtrijGeweigerd }
+            );
+
         }
 
         if(fouten.length > 0){
@@ -4160,6 +4267,10 @@ async function bijlageOpenen(id, downloaden){
 
 
 function bijlageVerwijderenKlik(id){
+
+    if(!syncVerwijderenToegestaan()){
+        return;
+    }
 
     if(!confirm(t("bijlageVerwijderenBevestiging"))){
         return;
@@ -4889,6 +5000,13 @@ function prullenbakHardSet(cloud, type, id){
    foto-rijen purgen mee als opruiming. */
 async function syncPrullenbakPurgeren(cloud, nuMs){
 
+    /* Definitief verwijderen kan alleen de eigenaar;
+       bij een lid blijft alles in de prullenbak staan
+       tot de eigenaar weer synct. */
+    if(!syncMagVerwijderen()){
+        return { aantal: 0, fout: null };
+    }
+
     nuMs = nuMs || Date.now();
 
     let grens = nuMs -
@@ -5056,7 +5174,11 @@ async function syncPrullenbakPurgeren(cloud, nuMs){
 
 async function prullenbakHerstellen(type, id, naam){
 
-    if(syncPrullenbakBezig || !syncGebruiker){
+    if(
+        syncPrullenbakBezig ||
+        !syncGebruiker ||
+        !syncVerwijderenToegestaan()
+    ){
         return;
     }
 
@@ -5160,7 +5282,11 @@ async function prullenbakDefinitiefVerwijderen(
     type, id, naam
 ){
 
-    if(syncPrullenbakBezig || !syncGebruiker){
+    if(
+        syncPrullenbakBezig ||
+        !syncGebruiker ||
+        !syncVerwijderenToegestaan()
+    ){
         return;
     }
 
@@ -5296,6 +5422,16 @@ async function prullenbakBijwerken(forceer){
 
         }
 
+        if(!syncMagVerwijderen()){
+
+            let nota = document.createElement("p");
+            nota.className = "sync-uitleg";
+            nota.textContent =
+                t("prullenbakAlleenEigenaar");
+            container.appendChild(nota);
+
+        }
+
         if(items.length === 0){
 
             let leeg = document.createElement("p");
@@ -5378,11 +5514,19 @@ async function prullenbakBijwerken(forceer){
                 );
             };
 
-            knoppen.appendChild(herstelKnop);
-            knoppen.appendChild(definitiefKnop);
+            if(syncMagVerwijderen()){
 
-            blok.appendChild(info);
-            blok.appendChild(knoppen);
+                knoppen.appendChild(herstelKnop);
+                knoppen.appendChild(definitiefKnop);
+                blok.appendChild(info);
+                blok.appendChild(knoppen);
+
+            }
+            else{
+
+                blok.appendChild(info);
+
+            }
             container.appendChild(blok);
 
         });
