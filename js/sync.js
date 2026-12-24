@@ -72,6 +72,12 @@ function syncVerwijderenToegestaan(){
    werkt gewoon door en pdf's blijven lokaal tot de
    tabel er is. */
 let syncBijlagenTabelOntbreekt = false;
+
+/* Wenslijst-kolom (v2.12): bestaat pas na
+   supabase-wenslijst.sql. Tot dan syncen restaurants
+   zonder dat veld en blijft de lokale wenslijst
+   bewaard; daarna synct hij mee. */
+let syncWenslijstKolomOntbreekt = false;
 let syncPrullenbakBezig = false;
 const SYNC_BIJLAGE_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -1019,13 +1025,20 @@ async function syncCloudData(){
         syncCloudBijlagen()
     ]);
 
+    if(resultaten[0].length > 0){
+        syncWenslijstKolomOntbreekt =
+            !("wenslijst" in resultaten[0][0]);
+    }
+
     return {
         restaurants: resultaten[0],
         bezoeken: resultaten[1],
         ideeen: resultaten[2],
         fotos: resultaten[3],
         bijlagen: resultaten[4],
-        bijlagenOntbreekt: syncBijlagenTabelOntbreekt
+        bijlagenOntbreekt: syncBijlagenTabelOntbreekt,
+        wenslijstOntbreekt:
+            syncWenslijstKolomOntbreekt
     };
 
 }
@@ -1079,6 +1092,7 @@ function syncRestaurantNaarCloud(restaurant, nu){
         keuken: restaurant.keuken || null,
         favoriet: !!restaurant.favoriet,
         verborgen: !!restaurant.verborgen,
+        wenslijst: !!restaurant.wenslijst,
         lat: syncGetalOfNull(restaurant.lat),
         lng: syncGetalOfNull(restaurant.lng),
         score_legacy:
@@ -1133,6 +1147,7 @@ function syncRestaurantNaarLokaal(rij){
         keuken: rij.keuken || "",
         favoriet: !!rij.favoriet,
         verborgen: !!rij.verborgen,
+        wenslijst: !!rij.wenslijst,
         bijgewerktOp: rij.bijgewerkt_op
     };
 
@@ -1748,11 +1763,52 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             return syncRestaurantNaarCloud(restaurant, nu);
         });
 
+    function zonderWenslijst(rijen){
+
+        return rijen.map(function(rij){
+
+            let kopie = Object.assign({}, rij);
+            delete kopie.wenslijst;
+            return kopie;
+
+        });
+
+    }
+
     let restaurantResultaat = await syncUpsertInStukken(
         "horeca_restaurants",
-        restaurantRijen,
+        cloud.wenslijstOntbreekt
+            ? zonderWenslijst(restaurantRijen)
+            : restaurantRijen,
         "syncTypeRestaurant"
     );
+
+    /* Cloud was leeg, dus kolomstatus onbekend:
+       faalt alles op de wenslijst-kolom, dan opnieuw
+       zonder dat veld. De rest van de sync loopt
+       gewoon door. */
+    if(
+        !cloud.wenslijstOntbreekt &&
+        restaurantRijen.length > 0 &&
+        restaurantResultaat.aantal === 0 &&
+        restaurantResultaat.fouten.some(
+            function(f){
+                return /wenslijst/i.test(f);
+            }
+        )
+    ){
+
+        syncWenslijstKolomOntbreekt = true;
+        cloud.wenslijstOntbreekt = true;
+
+        restaurantResultaat =
+            await syncUpsertInStukken(
+                "horeca_restaurants",
+                zonderWenslijst(restaurantRijen),
+                "syncTypeRestaurant"
+            );
+
+    }
 
     geupload.restaurants = restaurantResultaat.aantal;
     fouten = fouten.concat(restaurantResultaat.fouten);
@@ -2303,7 +2359,10 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
     return {
         geupload: geupload,
         fouten: fouten,
-        overgeslagen: overgeslagen
+        overgeslagen: overgeslagen,
+        wenslijstOntbreekt:
+            !!cloud.wenslijstOntbreekt ||
+            syncWenslijstKolomOntbreekt
     };
 
 }
@@ -2709,9 +2768,26 @@ async function syncDownloaden(lokaal, cloud, voortgang){
             )
         ){
 
+            let lokaalRestaurant =
+                syncRestaurantNaarLokaal(rij);
+
+            /* Kolom bestaat nog niet in de cloud:
+               lokale wenslijst niet overschrijven. */
+            if(!("wenslijst" in rij)){
+
+                let bestaand =
+                    lokaleRestaurants[String(rij.id)];
+
+                lokaalRestaurant.wenslijst = !!(
+                    bestaand &&
+                    bestaand.wenslijst === true
+                );
+
+            }
+
             await syncStoreZet(
                 "restaurants",
-                syncRestaurantNaarLokaal(rij)
+                lokaalRestaurant
             );
 
             gedownload.restaurants++;
@@ -3754,6 +3830,13 @@ async function synchroniseerNu(automatisch){
 
         if(weesTekst){
             samenvatting += " " + weesTekst;
+        }
+
+        if(uploadResultaat.wenslijstOntbreekt){
+
+            samenvatting += " " +
+                t("syncWenslijstKolomOntbreekt");
+
         }
 
         if(syncWachtrijGeweigerd > 0){
