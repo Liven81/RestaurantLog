@@ -111,6 +111,8 @@ function inDeBuurtKnopBijwerken(){
         );
     }
 
+    actiefFilterChipsBijwerken();
+
 }
 
 
@@ -792,6 +794,7 @@ function wenslijstFilterKnopBijwerken(){
     );
 
     if(!knop){
+        actiefFilterChipsBijwerken();
         return;
     }
 
@@ -806,6 +809,50 @@ function wenslijstFilterKnopBijwerken(){
     knop.setAttribute(
         "aria-pressed",
         wenslijstFilterActief ? "true" : "false"
+    );
+
+    actiefFilterChipsBijwerken();
+
+}
+
+
+/* Actieve-filterchips bovenaan de lijst (v2.13).
+   De filterknoppen staan onder de lijst; deze
+   chips tonen alleen dat een filter aanstaat en
+   zetten het met één tik weer uit. */
+function actiefFilterChipsBijwerken(){
+
+    let balk = document.getElementById(
+        "actiefFilterChips"
+    );
+    let chipBuurt = document.getElementById(
+        "chipInDeBuurt"
+    );
+    let chipWens = document.getElementById(
+        "chipWenslijst"
+    );
+
+    if(!balk || !chipBuurt || !chipWens){
+        return;
+    }
+
+    chipBuurt.classList.toggle(
+        "hidden", !inDeBuurtActief
+    );
+    chipBuurt.textContent =
+        t("inDeBuurt") + " ✕";
+
+    chipWens.classList.toggle(
+        "hidden", !wenslijstFilterActief
+    );
+    chipWens.textContent =
+        t("wenslijstFilter") +
+        " (" + wenslijstAantal() + ") ✕";
+
+    balk.classList.toggle(
+        "hidden",
+        !inDeBuurtActief &&
+            !wenslijstFilterActief
     );
 
 }
