@@ -2,8 +2,12 @@
    versie.json in de repo-root én de ?v=-parameters in
    index.html samen. De updatecontrole hieronder vergelijkt
    APP_VERSIE met versie.json; als die niet mee verhoogd
-   wordt, zien gebruikers geen update-melding. */
-const APP_VERSIE = "v20.4";
+   wordt, zien gebruikers geen update-melding.
+   Versieschema sinds 2026-12-24: v2 = GitHub Liven81 +
+   Supabase-cloudsync (grote wijziging), decimaal =
+   featurefase (v2.3 = fase 2 klaar). Daarvoor liep de
+   telling tot v20.4. */
+const APP_VERSIE = "v2.3";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
