@@ -1747,11 +1747,6 @@ body.geen-verwijderrecht .opruim-kaart {
     margin: 4px 0 10px;
 }
 
-.deel-knop {
-    width: 100%;
-    min-height: 44px;
-    margin-top: 10px;
-}
 
 .deel-knop-klein {
     min-height: 36px;
@@ -1775,17 +1770,28 @@ body.geen-verwijderrecht .opruim-kaart {
     margin-top: 6px;
 }
 
-/* v2.17: compacte toevoegknoppen op detailpagina */
+/* v2.17/v2.18: compacte knoppenrij op detailpagina
+   (foto toevoegen / bijlage toevoegen / delen) */
 .detail-toevoeg-rij {
     display: flex;
     gap: 8px;
     margin-top: 10px;
+    align-items: stretch;
 }
 
 .detail-toevoeg-rij .compact-toevoegen {
     flex: 1 1 0;
     margin: 0;
     text-align: center;
+    min-height: 44px;
+}
+
+/* Delen als derde, even rustige knop in dezelfde rij */
+.detail-toevoeg-rij .deel-compact {
+    font: inherit;
+    font-size: 13px;
+    appearance: none;
+    -webkit-appearance: none;
 }
 
 .detail-sectie-titel {
