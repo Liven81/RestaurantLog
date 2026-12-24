@@ -1101,8 +1101,16 @@ afbeelding.alt =
                         );
 
 
+                    verwijderKnop.type =
+                        "button";
+
                     verwijderKnop.className =
                         "foto-verwijder";
+
+                    verwijderKnop.setAttribute(
+                        "aria-label",
+                        t("fotoVerwijderen")
+                    );
 
 
                     verwijderKnop.innerHTML =
@@ -1495,7 +1503,7 @@ function toonBezoekFotos(bezoekId){
 
 
                     afbeelding.alt =
-                        "Foto van bezoek";
+                        t("fotoVanBezoek");
 
 
                     afbeelding.onclick =
@@ -1514,8 +1522,16 @@ function toonBezoekFotos(bezoekId){
                         );
 
 
+                    verwijderKnop.type =
+                        "button";
+
                     verwijderKnop.className =
                         "foto-verwijder";
+
+                    verwijderKnop.setAttribute(
+                        "aria-label",
+                        t("fotoVerwijderen")
+                    );
 
 
                     verwijderKnop.innerHTML =
@@ -1523,7 +1539,7 @@ function toonBezoekFotos(bezoekId){
 
 
                     verwijderKnop.title =
-                        "Foto verwijderen";
+                        t("fotoVerwijderen");
 
 
                     verwijderKnop.onclick =
@@ -1581,7 +1597,7 @@ function bezoekFotoVerwijderen(
 
     let bevestiging =
         confirm(
-            "Deze foto verwijderen?"
+            t("fotoVerwijderenBevestiging")
         );
 
 
