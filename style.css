@@ -640,21 +640,106 @@ button:active {
    ZOEKEN
    ===================================================== */
 
+/* Subtiel zoekveld (v2.13): compact, lichte
+   achtergrond, geen grote kaart — de lijst telt.
+   font-size blijft 16px zodat iOS niet inzoomt. */
 #zoekRestaurant {
 
     width: 100%;
 
     box-sizing: border-box;
 
-    margin-bottom: 15px;
+    margin-bottom: 8px;
 
-    padding: 12px;
+    padding: 8px 12px;
+
+    min-height: 40px;
 
     font-size: 16px;
 
-    border-radius: 12px;
+    border: 1px solid transparent;
 
-    background: white;
+    border-radius: 10px;
+
+    background: rgba(0,0,0,0.05);
+
+    color: var(--tekst);
+}
+
+#zoekRestaurant::placeholder {
+    color: #999;
+}
+
+#zoekRestaurant:focus {
+    background: var(--wit);
+    border-color: var(--lichtgrijs);
+    box-shadow: none;
+}
+
+
+/* Kop van de Horeca-pagina (v2.13): titel links,
+   compacte nieuwe-zaakknop rechts. */
+.horeca-kop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.horeca-kop h2 {
+    margin: 0;
+}
+
+.nieuwe-horecazaak-knop {
+    width: auto;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 14px;
+    border-radius: 999px;
+}
+
+
+/* Actieve-filterchips boven de lijst (v2.13) */
+.actief-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.actief-filter-chip {
+    width: auto;
+    min-height: 44px;
+    padding: 6px 14px;
+    font-size: 14px;
+    border-radius: 999px;
+    background: #fff4e8;
+    border-color: var(--oranje);
+    color: var(--oranje-donker);
+    font-weight: 600;
+}
+
+
+/* Rustige acties onder de lijst (v2.13) */
+.horeca-onderaan {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.horeca-onderaan-knop {
+    width: auto;
+    min-height: 48px;
+    margin-bottom: 0;
+    padding: 8px 6px;
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--grijs);
+    background: transparent;
+    border-color: var(--lichtgrijs);
 }
 
 
