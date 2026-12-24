@@ -5,9 +5,10 @@
    wordt, zien gebruikers geen update-melding.
    Versieschema sinds 2026-12-24: v2 = GitHub Liven81 +
    Supabase-cloudsync (grote wijziging), decimaal =
-   featurefase (v2.3 = fase 2 klaar). Daarvoor liep de
+   featurefase (v2.4 = fase 3: prullenbak +
+   pdf-bijlagen). Daarvoor liep de
    telling tot v20.4. */
-const APP_VERSIE = "v2.3";
+const APP_VERSIE = "v2.4";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
