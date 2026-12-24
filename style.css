@@ -600,6 +600,32 @@ button:active {
 }
 
 
+.ideeen-kopieer {
+
+    width: 100%;
+
+    margin-bottom: 10px;
+}
+
+
+.ideeen-kopie-status {
+
+    color: #555;
+
+    margin: 0 0 10px;
+}
+
+
+.ideeen-kopie-tekst {
+
+    width: 100%;
+
+    box-sizing: border-box;
+
+    margin-bottom: 15px;
+}
+
+
 .geen-ideeen {
 
     color: #888;
