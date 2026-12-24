@@ -131,7 +131,8 @@ function syncKnoppenBijwerken(){
         "syncLoginKnop",
         "syncLogoutKnop",
         "syncNuKnop",
-        "syncOpruimKnop"
+        "syncOpruimKnop",
+        "syncFotoOpruimKnop"
     ].forEach(function(id){
 
         let knop = document.getElementById(id);
@@ -2471,14 +2472,105 @@ function syncFotosVanBezoeken(lokaal, bezoeken){
 
 }
 
+/* =====================================================
+   WEESFOTO'S OPRUIMEN
+   Foto's waarvan de horecazaak (fotosRestaurant) of
+   het bezoek (fotosBezoek) lokaal niet meer bestaat.
+   Ze zijn nergens in de app zichtbaar en syncen niet
+   mee. Verwijderen gebeurt alleen lokaal, zonder
+   verwijderwachtrij-items, dus de cloud wordt nooit
+   geraakt.
+   ===================================================== */
+
+function syncWeesfotos(lokaal){
+
+    let restaurantIds = {};
+
+    lokaal.restaurants.forEach(function(restaurant){
+        restaurantIds[String(restaurant.id)] = true;
+    });
+
+    let bezoekIds = {};
+
+    lokaal.bezoeken.forEach(function(bezoek){
+        bezoekIds[String(bezoek.id)] = true;
+    });
+
+    let wees = [];
+
+    lokaal.fotosRestaurant.forEach(function(foto){
+
+        if(!restaurantIds[String(foto.restaurantId)]){
+
+            wees.push({
+                store: "fotosRestaurant",
+                foto: foto,
+                cloudId: syncFotoCloudId(true, foto.id)
+            });
+
+        }
+
+    });
+
+    lokaal.fotosBezoek.forEach(function(foto){
+
+        if(!bezoekIds[String(foto.bezoekId)]){
+
+            wees.push({
+                store: "fotosBezoek",
+                foto: foto,
+                cloudId: syncFotoCloudId(false, foto.id)
+            });
+
+        }
+
+    });
+
+    return wees;
+
+}
+
 let syncOpruimTeller = 0;
+
+function syncOpruimBlokBijwerken(
+    blokId, uitlegId, knopId,
+    uitlegKey, knopKey, aantal
+){
+
+    let blok = document.getElementById(blokId);
+
+    if(blok){
+        blok.classList.toggle("hidden", aantal === 0);
+    }
+
+    let uitleg = document.getElementById(uitlegId);
+
+    if(uitleg){
+
+        uitleg.textContent =
+            syncTekst(uitlegKey, { aantal: aantal });
+
+    }
+
+    let knop = document.getElementById(knopId);
+
+    if(knop){
+
+        knop.textContent =
+            syncTekst(knopKey, { aantal: aantal });
+
+        knop.disabled = syncBezig;
+
+    }
+
+}
 
 async function syncOpruimKnopBijwerken(){
 
-    let blok =
-        document.getElementById("syncOpruimBlok");
-
-    if(!blok){
+    if(
+        !document.getElementById("syncOpruimBlok") &&
+        !document.getElementById("syncFotoOpruimBlok")
+    ){
         return;
     }
 
@@ -2492,38 +2584,23 @@ async function syncOpruimKnopBijwerken(){
             return;
         }
 
-        let leeg = syncLegeWeesbezoeken(lokaal);
-
-        blok.classList.toggle(
-            "hidden",
-            leeg.length === 0
+        syncOpruimBlokBijwerken(
+            "syncOpruimBlok",
+            "syncOpruimUitleg",
+            "syncOpruimKnop",
+            "syncOpruimUitleg",
+            "syncOpruimKnop",
+            syncLegeWeesbezoeken(lokaal).length
         );
 
-        let uitleg =
-            document.getElementById("syncOpruimUitleg");
-
-        if(uitleg){
-
-            uitleg.textContent =
-                syncTekst("syncOpruimUitleg", {
-                    aantal: leeg.length
-                });
-
-        }
-
-        let knop =
-            document.getElementById("syncOpruimKnop");
-
-        if(knop){
-
-            knop.textContent =
-                syncTekst("syncOpruimKnop", {
-                    aantal: leeg.length
-                });
-
-            knop.disabled = syncBezig;
-
-        }
+        syncOpruimBlokBijwerken(
+            "syncFotoOpruimBlok",
+            "syncFotoOpruimUitleg",
+            "syncFotoOpruimKnop",
+            "syncFotoOpruimUitleg",
+            "syncFotoOpruimKnop",
+            syncWeesfotos(lokaal).length
+        );
 
     }
     catch(fout){
@@ -2532,6 +2609,133 @@ async function syncOpruimKnopBijwerken(){
             "Opruimknop bijwerken mislukt:",
             fout
         );
+
+    }
+
+}
+
+async function syncWeesfotosOpruimen(){
+
+    if(syncBezig){
+        return;
+    }
+
+    let lokaal = await syncLokaleData();
+    let wees = syncWeesfotos(lokaal);
+
+    if(wees.length === 0){
+        syncOpruimKnopBijwerken();
+        return;
+    }
+
+    if(!confirm(syncTekst(
+        "syncFotoOpruimBevestiging",
+        { aantal: wees.length }
+    ))){
+        return;
+    }
+
+    /* Alleen lokaal verwijderen, rechtstreeks uit de
+       stores. Bewust GEEN syncVerwijderingGepland:
+       deze foto's staan niet in de cloud en een
+       wachtrij-item zou een cloud-foto met toevallig
+       hetzelfde id soft-deleten. Eventuele oude
+       wachtrij-items voor deze foto's halen we daarom
+       ook weg. Een ongeprefixte legacy-wachtrij-item
+       (alleen numeriek id) halen we alleen weg als er
+       na het opruimen geen foto met dat id in de
+       andere store overblijft, anders is niet zeker
+       welke foto dat item bedoelde. */
+
+    let cloudIds = {};
+    let weesSleutels = {};
+
+    wees.forEach(function(item){
+        cloudIds[item.cloudId] = true;
+        weesSleutels[item.store + ":" + String(item.foto.id)] = true;
+    });
+
+    let overblijvendeIds = {};
+
+    lokaal.fotosRestaurant.forEach(function(foto){
+
+        if(!weesSleutels["fotosRestaurant:" + String(foto.id)]){
+            overblijvendeIds[String(foto.id)] = true;
+        }
+
+    });
+
+    lokaal.fotosBezoek.forEach(function(foto){
+
+        if(!weesSleutels["fotosBezoek:" + String(foto.id)]){
+            overblijvendeIds[String(foto.id)] = true;
+        }
+
+    });
+
+    syncWachtrijBewaren(
+        syncWachtrij().filter(function(item){
+
+            if(item.type !== "foto"){
+                return true;
+            }
+
+            if(cloudIds[String(item.id)]){
+                return false;
+            }
+
+            /* Legacy-item zonder prefix voor een
+               opgeruimde foto, zonder overblijvende
+               foto met hetzelfde numerieke id. */
+
+            let isWeesId = wees.some(function(w){
+                return String(w.foto.id) === String(item.id);
+            });
+
+            return !(isWeesId && !overblijvendeIds[String(item.id)]);
+
+        })
+    );
+
+    for(let i = 0; i < wees.length; i++){
+
+        await syncStoreVerwijder(
+            wees[i].store,
+            wees[i].foto.id
+        );
+
+    }
+
+    let melding = syncTekst(
+        "syncFotoOpruimKlaar",
+        { aantal: wees.length }
+    );
+
+    syncStatus(melding, "ok");
+    syncUiVerversen();
+    syncOpruimKnopBijwerken();
+
+    if(syncGebruiker && syncAutoMagNu()){
+
+        /* Meteen syncen zodat de samenvatting daarna
+           lokaal = cloud toont zonder weesnotitie; de
+           opruimmelding blijft ervoor staan. */
+
+        await synchroniseerNu(true);
+
+        let statusEl =
+            document.getElementById("syncStatus");
+
+        if(statusEl && statusEl.textContent){
+
+            syncStatus(
+                melding + " " + statusEl.textContent,
+                statusEl.className.indexOf(
+                    "sync-status-fout"
+                ) !== -1 ? "fout" : ""
+            );
+
+        }
 
     }
 
