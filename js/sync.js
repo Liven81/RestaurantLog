@@ -20,6 +20,20 @@ let syncGebruiker = null;
 let syncHuishouden = null;
 let syncBezig = false;
 
+/* Automatische sync: na een lokale wijziging (met
+   debounce, zodat een reeks wijzigingen één sync
+   wordt), bij terugkeer naar de app, bij online
+   komen en periodiek zolang de app open en zichtbaar
+   is. Een volledig gesloten PWA kan niet syncen;
+   dat gebeurt dan bij het openen. */
+let SYNC_AUTO_DEBOUNCE_MS = 3000;
+let SYNC_AUTO_MIN_INTERVAL_MS = 45000;
+let SYNC_AUTO_PERIODIEK_MS = 5 * 60 * 1000;
+
+let syncAutoTimer = null;
+let syncAutoInWachtrij = false;
+let syncLaatsteSyncEinde = 0;
+
 
 /* =====================================================
    HULP: TEKST MET PLAATSHOUDERS
@@ -116,7 +130,8 @@ function syncKnoppenBijwerken(){
     [
         "syncLoginKnop",
         "syncLogoutKnop",
-        "syncNuKnop"
+        "syncNuKnop",
+        "syncOpruimKnop"
     ].forEach(function(id){
 
         let knop = document.getElementById(id);
@@ -448,6 +463,11 @@ function syncVerwijderingGepland(type, id){
 
     }
 
+    /* Een lokale verwijdering is een wijziging:
+       automatisch syncen (met debounce). De pull
+       gebruikt deze functie niet, dus geen lus. */
+    syncAutomatischPlannen();
+
 }
 
 
@@ -740,6 +760,12 @@ async function syncUitloggen(){
     syncGebruiker = null;
     syncHuishouden = null;
     syncBezig = false;
+    syncAutoInWachtrij = false;
+
+    if(syncAutoTimer){
+        clearTimeout(syncAutoTimer);
+        syncAutoTimer = null;
+    }
 
     syncStatus(t("syncUitgelogd"), "");
     syncKnoppenBijwerken();
@@ -2295,13 +2321,351 @@ function syncUiVerversen(){
 
 
 /* =====================================================
+   AUTOMATISCHE SYNC
+   ===================================================== */
+
+function syncAutoMagNu(){
+
+    return !!syncGebruiker &&
+        (typeof navigator === "undefined" ||
+            navigator.onLine !== false) &&
+        !document.hidden;
+
+}
+
+/* Na een lokale wijziging: sync over enkele seconden.
+   Elke nieuwe wijziging verschuift de timer, zodat
+   een reeks wijzigingen één sync wordt. Offline of
+   verborgen: onthouden en syncen zodra het weer kan
+   (online-event / terugkeer naar de app). */
+function syncAutomatischPlannen(){
+
+    if(!syncGebruiker){
+        return;
+    }
+
+    if(!syncAutoMagNu()){
+        syncAutoInWachtrij = true;
+        return;
+    }
+
+    if(syncAutoTimer){
+        clearTimeout(syncAutoTimer);
+    }
+
+    syncAutoTimer = setTimeout(function(){
+
+        syncAutoTimer = null;
+
+        if(syncBezig){
+            syncAutoInWachtrij = true;
+            return;
+        }
+
+        if(syncAutoMagNu()){
+            synchroniseerNu(true);
+        }
+        else{
+            syncAutoInWachtrij = true;
+        }
+
+    }, SYNC_AUTO_DEBOUNCE_MS);
+
+}
+
+/* Terugkeer naar de app, online komen of periodiek:
+   syncen, maar niet vaker dan het minimuminterval,
+   tenzij er een wijziging in de wachtrij staat. */
+function syncAutomatischBijTerugkeer(){
+
+    if(!syncAutoMagNu()){
+        return;
+    }
+
+    if(syncBezig){
+        return;
+    }
+
+    if(
+        !syncAutoInWachtrij &&
+        Date.now() - syncLaatsteSyncEinde <
+            SYNC_AUTO_MIN_INTERVAL_MS
+    ){
+        return;
+    }
+
+    syncAutoInWachtrij = false;
+    synchroniseerNu(true);
+
+}
+
+
+/* =====================================================
+   LEGE WEESBEZOEKEN OPRUIMEN
+   Alleen lokale bezoeken die volledig leeg zijn:
+   geen bestaande horecazaak, geen datum, geen score,
+   geen opmerking. Bezoeken met enige inhoud blijven
+   staan. Foto's die eraan hangen blijven lokaal
+   bewaard. Er ontstaan geen verwijderwachtrij-items,
+   dus de cloud wordt nooit geraakt.
+   ===================================================== */
+
+function syncLegeWeesbezoeken(lokaal){
+
+    let restaurantIds = {};
+
+    lokaal.restaurants.forEach(function(restaurant){
+        restaurantIds[String(restaurant.id)] = true;
+    });
+
+    return lokaal.bezoeken.filter(function(bezoek){
+
+        let geenZaak =
+            bezoek.restaurantId === null ||
+            bezoek.restaurantId === undefined ||
+            bezoek.restaurantId === "" ||
+            !restaurantIds[String(bezoek.restaurantId)];
+
+        let geenDatum =
+            !String(bezoek.datum || "").trim();
+
+        let geenScore =
+            bezoek.score === null ||
+            bezoek.score === undefined ||
+            bezoek.score === "" ||
+            Number(bezoek.score) === 0;
+
+        let geenOpmerking =
+            !String(bezoek.opmerking || "").trim();
+
+        return geenZaak && geenDatum &&
+            geenScore && geenOpmerking;
+
+    });
+
+}
+
+function syncFotosVanBezoeken(lokaal, bezoeken){
+
+    let ids = {};
+
+    bezoeken.forEach(function(bezoek){
+        ids[String(bezoek.id)] = true;
+    });
+
+    return lokaal.fotosBezoek.filter(function(foto){
+        return ids[String(foto.bezoekId)];
+    });
+
+}
+
+let syncOpruimTeller = 0;
+
+async function syncOpruimKnopBijwerken(){
+
+    let blok =
+        document.getElementById("syncOpruimBlok");
+
+    if(!blok){
+        return;
+    }
+
+    let teller = ++syncOpruimTeller;
+
+    try{
+
+        let lokaal = await syncLokaleData();
+
+        if(teller !== syncOpruimTeller){
+            return;
+        }
+
+        let leeg = syncLegeWeesbezoeken(lokaal);
+
+        blok.classList.toggle(
+            "hidden",
+            leeg.length === 0
+        );
+
+        let uitleg =
+            document.getElementById("syncOpruimUitleg");
+
+        if(uitleg){
+
+            uitleg.textContent =
+                syncTekst("syncOpruimUitleg", {
+                    aantal: leeg.length
+                });
+
+        }
+
+        let knop =
+            document.getElementById("syncOpruimKnop");
+
+        if(knop){
+
+            knop.textContent =
+                syncTekst("syncOpruimKnop", {
+                    aantal: leeg.length
+                });
+
+            knop.disabled = syncBezig;
+
+        }
+
+    }
+    catch(fout){
+
+        console.error(
+            "Opruimknop bijwerken mislukt:",
+            fout
+        );
+
+    }
+
+}
+
+async function syncLegeWeesbezoekenOpruimen(){
+
+    if(syncBezig){
+        return;
+    }
+
+    let lokaal = await syncLokaleData();
+    let leeg = syncLegeWeesbezoeken(lokaal);
+
+    if(leeg.length === 0){
+        syncOpruimKnopBijwerken();
+        return;
+    }
+
+    let fotos = syncFotosVanBezoeken(lokaal, leeg);
+
+    let bevestigingTekst =
+        syncTekst("syncOpruimBevestiging", {
+            aantal: leeg.length
+        });
+
+    if(fotos.length > 0){
+
+        bevestigingTekst +=
+            syncTekst("syncOpruimBevestigingFotos", {
+                aantal: fotos.length
+            });
+
+    }
+
+    if(!confirm(bevestigingTekst)){
+        return;
+    }
+
+    /* Alleen lokaal verwijderen, rechtstreeks uit de
+       store. Bewust GEEN syncVerwijderingGepland:
+       deze bezoeken staan niet in de cloud en een
+       wachtrij-item zou een cloud-bezoek met
+       toevallig hetzelfde id soft-deleten. Eventuele
+       oude wachtrij-items voor deze ids halen we
+       daarom ook weg. Foto's blijven staan. */
+
+    let leegIds = {};
+
+    leeg.forEach(function(bezoek){
+        leegIds[String(bezoek.id)] = true;
+    });
+
+    syncWachtrijBewaren(
+        syncWachtrij().filter(function(item){
+
+            return !(
+                item.type === "bezoek" &&
+                leegIds[String(item.id)]
+            );
+
+        })
+    );
+
+    for(let i = 0; i < leeg.length; i++){
+
+        await syncStoreVerwijder(
+            "bezoeken",
+            leeg[i].id
+        );
+
+    }
+
+    let melding =
+        syncTekst("syncOpruimKlaar", {
+            aantal: leeg.length
+        });
+
+    if(fotos.length > 0){
+
+        melding +=
+            syncTekst("syncOpruimKlaarFotos", {
+                aantal: fotos.length
+            });
+
+    }
+
+    syncStatus(melding, "ok");
+    syncUiVerversen();
+    syncOpruimKnopBijwerken();
+
+    if(syncGebruiker && syncAutoMagNu()){
+
+        /* Meteen syncen zodat de samenvatting daarna
+           alleen nog de overblijvende weesfoto's
+           meldt; de opruimmelding blijft ervoor staan. */
+
+        await synchroniseerNu(true);
+
+        let statusEl =
+            document.getElementById("syncStatus");
+
+        if(statusEl && statusEl.textContent){
+
+            syncStatus(
+                melding + " " + statusEl.textContent,
+                statusEl.className.indexOf(
+                    "sync-status-fout"
+                ) !== -1 ? "fout" : ""
+            );
+
+        }
+
+    }
+
+}
+
+
+/* =====================================================
    SYNCHRONISEREN
    ===================================================== */
 
 async function synchroniseerNu(automatisch){
 
     if(syncBezig){
+
+        if(automatisch){
+            syncAutoInWachtrij = true;
+        }
+
         return;
+    }
+
+    /* Automatisch alleen ingelogd, online en zichtbaar;
+       stil overslaan (wijzigingen blijven in de
+       wachtrij tot online/terugkeer). Handmatig mag
+       altijd proberen, met duidelijke melding. */
+
+    if(automatisch && !syncAutoMagNu()){
+
+        if(syncGebruiker){
+            syncAutoInWachtrij = true;
+        }
+
+        return;
+
     }
 
     let client = syncClientMaken();
@@ -2319,6 +2683,8 @@ async function synchroniseerNu(automatisch){
         return;
 
     }
+
+    syncAutoInWachtrij = false;
 
     syncBezig = true;
     syncKnoppenBijwerken();
@@ -2467,9 +2833,17 @@ async function synchroniseerNu(automatisch){
         else if(weesTekst){
 
             /* Sync geslaagd, maar weesrecords vragen
-               aandacht: niet als groen "ok" tonen. */
+               aandacht. Bij handmatige sync als
+               waarschuwing (foutkleur); bij automatische
+               sync neutraal, zodat de blijvende
+               weesfoto's niet bij elke auto-sync als
+               alarm in Instellingen staan. De tekst
+               blijft in beide gevallen volledig staan. */
 
-            syncStatus(samenvatting, "fout");
+            syncStatus(
+                samenvatting,
+                automatisch ? "" : "fout"
+            );
 
         }
         else{
@@ -2499,7 +2873,19 @@ async function synchroniseerNu(automatisch){
     finally{
 
         syncBezig = false;
+        syncLaatsteSyncEinde = Date.now();
         syncKnoppenBijwerken();
+        syncOpruimKnopBijwerken();
+
+        /* Wijziging tijdens deze sync: nog één
+           automatische sync erachteraan. */
+
+        if(syncAutoInWachtrij && syncAutoMagNu()){
+
+            syncAutoInWachtrij = false;
+            syncAutomatischPlannen();
+
+        }
 
     }
 
@@ -2515,7 +2901,45 @@ document.addEventListener(
     function(){
 
         syncKnoppenBijwerken();
+        syncOpruimKnopBijwerken();
         syncSessieControleren(true);
+
+        /* Terugkeer naar de app (bv. iPad/iPhone
+           wisselen of app weer naar voren halen). */
+
+        document.addEventListener(
+            "visibilitychange",
+            function(){
+
+                if(!document.hidden){
+                    syncAutomatischBijTerugkeer();
+                }
+
+            }
+        );
+
+        window.addEventListener(
+            "focus",
+            syncAutomatischBijTerugkeer
+        );
+
+        window.addEventListener(
+            "online",
+            syncAutomatischBijTerugkeer
+        );
+
+        /* Periodiek zolang de app open is, zodat
+           wijzigingen van het andere toestel ook
+           binnenkomen zonder heropenen. Verborgen
+           app: syncAutoMagNu blokkeert. */
+
+        setInterval(function(){
+
+            if(!document.hidden){
+                syncAutomatischBijTerugkeer();
+            }
+
+        }, SYNC_AUTO_PERIODIEK_MS);
 
     }
 );
