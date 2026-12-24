@@ -230,3 +230,104 @@ function verwijderIdee(id){
     toonIdeeen();
 
 }
+
+/* =====================================================
+   IDEEËN KOPIËREN (oudste eerst)
+===================================================== */
+
+function ideeenTekstMaken(ideeen){
+
+    let gesorteerd = ideeen.slice().sort(
+        function(a,b){
+            return new Date(a.datum) - new Date(b.datum);
+        }
+    );
+
+    return gesorteerd.map(function(idee, index){
+
+        let regel = (index + 1) + ". " + idee.tekst;
+
+        if(idee.datum){
+            let datum = String(idee.datum).slice(0, 10);
+            if(/^\d{4}-\d{2}-\d{2}$/.test(datum)){
+                regel += " (" + datum + ")";
+            }
+        }
+
+        return regel;
+
+    }).join("\n");
+
+}
+
+
+function ideeKopieStatus(tekst){
+
+    let el = document.getElementById("ideeenKopieStatus");
+    if(el){
+        el.textContent = tekst;
+    }
+
+}
+
+
+async function kopieerAlleIdeeen(){
+
+    ideeenOphalen(async function(ideeen){
+
+        if(!ideeen || ideeen.length === 0){
+            ideeKopieStatus(t("geenIdeeen"));
+            return;
+        }
+
+        let tekst = ideeenTekstMaken(ideeen);
+        let gelukt = false;
+
+        try{
+            if(navigator.clipboard && navigator.clipboard.writeText){
+                await navigator.clipboard.writeText(tekst);
+                gelukt = true;
+            }
+        }
+        catch(e){
+            gelukt = false;
+        }
+
+        if(!gelukt){
+            try{
+                let veld = document.createElement("textarea");
+                veld.value = tekst;
+                veld.style.position = "fixed";
+                veld.style.opacity = "0";
+                document.body.appendChild(veld);
+                veld.focus();
+                veld.select();
+                gelukt = document.execCommand("copy");
+                document.body.removeChild(veld);
+            }
+            catch(e){
+                gelukt = false;
+            }
+        }
+
+        if(gelukt){
+            ideeKopieStatus(t("ideeGekopieerd"));
+            let handmatig = document.getElementById("ideeenKopieTekst");
+            if(handmatig){
+                handmatig.classList.add("hidden");
+            }
+        }
+        else{
+            ideeKopieStatus(t("ideeKopieerFout"));
+            let handmatig = document.getElementById("ideeenKopieTekst");
+            if(handmatig){
+                handmatig.value = tekst;
+                handmatig.classList.remove("hidden");
+                handmatig.focus();
+                handmatig.select();
+            }
+        }
+
+    });
+
+}
