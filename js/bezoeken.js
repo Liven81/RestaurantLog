@@ -1407,7 +1407,7 @@ function bezoekFotoVerwijderen(
     }
 
     if(typeof syncVerwijderingGepland === "function"){
-        syncVerwijderingGepland("foto", fotoId);
+        syncVerwijderingGepland("foto", "b-" + fotoId);
     }
 
 
