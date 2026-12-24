@@ -215,6 +215,15 @@ ideeVerwijderen:
 ideeVerwijderenBevestiging:
     "Dit idee verwijderen?",
 
+ideeKopieer:
+    "📋 Kopieer alle ideeën",
+
+ideeGekopieerd:
+    "Ideeën gekopieerd ✅",
+
+ideeKopieerFout:
+    "Kopiëren lukte niet. Selecteer de tekst hieronder en kopieer ze handmatig.",
+
  ideeUitleg:
     "Noteer hier snel iets dat je later aan HorecaLog wilt verbeteren.",
 
@@ -614,6 +623,15 @@ ideeVerwijderen:
 ideeVerwijderenBevestiging:
     "Delete this idea?",
 
+ideeKopieer:
+    "📋 Copy all ideas",
+
+ideeGekopieerd:
+    "Ideas copied ✅",
+
+ideeKopieerFout:
+    "Copying failed. Select the text below and copy it manually.",
+
     ideeUitleg:
     "Quickly note something you'd like to improve or add to HorecaLog later.",
 
@@ -1012,6 +1030,15 @@ ideeVerwijderen:
 
 ideeVerwijderenBevestiging:
     "Supprimer cette idée ?",
+
+ideeKopieer:
+    "📋 Copier toutes les idées",
+
+ideeGekopieerd:
+    "Idées copiées ✅",
+
+ideeKopieerFout:
+    "La copie a échoué. Sélectionnez le texte ci-dessous et copiez-le manuellement.",
 
     ideeUitleg:
     "Notez rapidement quelque chose que vous souhaitez améliorer ou ajouter à HorecaLog plus tard.",
