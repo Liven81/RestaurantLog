@@ -1141,3 +1141,49 @@ button:disabled {
     color: var(--wit);
     padding: 8px 4px;
 }
+
+
+/* Taalkeuze-knoppen (idee 5) */
+.taal-keuze {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.taal-knop {
+    flex: 1;
+    min-width: 100px;
+    padding: 12px 8px;
+    font-size: 16px;
+}
+
+.taal-knop.actief {
+    background: #fff4e8;
+    border-color: var(--oranje);
+    color: var(--oranje-donker);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--oranje);
+}
+
+/* Snel bezoek registreren (idee 4) */
+.snel-bezoek-knop {
+    width: 100%;
+    margin-bottom: 10px;
+    font-size: 17px;
+    padding: 14px;
+}
+
+#snelBezoekLijst {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.snel-bezoek-zaak {
+    text-align: left;
+    padding: 12px;
+}
