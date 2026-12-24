@@ -1298,16 +1298,20 @@ button:disabled {
     margin: 4px 0 8px;
 }
 
+/* Kaart over de volle breedte: tekst bovenaan over de
+   hele breedte, knoppen eronder. Vroeger stond alles in
+   één rij en knepen de knoppen de tekst op de iPhone in
+   een smalle kolom. */
 .bijlage-item,
 .prullenbak-item {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: 10px;
     background: var(--wit);
     border: 1px solid var(--lichtgrijs);
     border-radius: 12px;
-    padding: 10px 12px;
+    padding: 12px;
     margin-bottom: 8px;
 }
 
@@ -1317,6 +1321,7 @@ button:disabled {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    width: 100%;
 }
 
 .bijlage-naam,
@@ -1335,18 +1340,28 @@ button:disabled {
 .bijlage-knoppen,
 .prullenbak-knoppen {
     display: flex;
-    gap: 6px;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
 }
 
 .bijlage-knoppen button,
 .prullenbak-knoppen button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
     width: auto;
     margin: 0;
-    padding: 8px 10px;
+    padding: 10px;
     font-size: 14px;
+}
+
+/* Heel smalle schermen: knoppen onder elkaar, volle
+   breedte, zodat lange labels niet afbreken. */
+@media (max-width: 360px) {
+    .bijlage-knoppen,
+    .prullenbak-knoppen {
+        flex-direction: column;
+    }
 }
 
 .prullenbak-definitief {
