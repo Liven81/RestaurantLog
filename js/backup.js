@@ -46,15 +46,41 @@ function backupMaken(){
                                     alleBezoekFotosOphalen(
                                         function(fotosBezoek){
 
+                                    alleBijlagenOphalen(
+                                        function(bijlagen){
+
                                             console.log(
                                                 "BACKUP: bezoekfoto's:",
                                                 fotosBezoek.length
                                             );
 
 
+                                            /* Pdf-bijlagen:
+                                               alleen metadata
+                                               in de back-up,
+                                               geen pdf-inhoud.
+                                               Die staat in de
+                                               cloud en komt na
+                                               inloggen/syncen
+                                               terug. */
+                                            let bijlagenMetadata =
+                                                bijlagen.map(
+                                                    function(bijlage){
+                                                        return {
+                                                            id: bijlage.id,
+                                                            restaurantId: bijlage.restaurantId,
+                                                            bestandsnaam: bijlage.bestandsnaam,
+                                                            grootte: bijlage.grootte,
+                                                            storagePad: bijlage.storagePad || null,
+                                                            bijgewerktOp: bijlage.bijgewerktOp || null
+                                                        };
+                                                    }
+                                                );
+
+
                                             let backup = {
 
-                                                versie: 2,
+                                                versie: 3,
 
                                                 datum:
                                                     new Date().toISOString(),
@@ -72,7 +98,10 @@ function backupMaken(){
                                                     fotosRestaurant,
 
                                                 fotosBezoek:
-                                                    fotosBezoek
+                                                    fotosBezoek,
+
+                                                bijlagen:
+                                                    bijlagenMetadata
 
                                             };
 
@@ -179,9 +208,20 @@ function backupMaken(){
 
                                                 fotosBezoek.length +
                                                 " " +
-                                                t("bezoekFotos")
+                                                t("bezoekFotos") +
+                                                "\n" +
+
+                                                bijlagenMetadata.length +
+                                                " " +
+                                                t("backupBijlagen") +
+                                                "\n\n" +
+
+                                                t("backupPdfNietInbegrepen")
 
                                             );
+
+                                        }
+                                    );
 
                                         }
                                     );
@@ -331,6 +371,16 @@ function backupHerstellen(event){
                 : [];
 
 
+            /* Oudere back-ups (versie 2) hebben geen
+               bijlagen; dat is geen fout. */
+            let bijlagen =
+                Array.isArray(
+                    backup.bijlagen
+                )
+                ? backup.bijlagen
+                : [];
+
+
             /* =========================================
                BEVESTIGING
                ========================================= */
@@ -363,6 +413,14 @@ function backupHerstellen(event){
                     fotosBezoek.length +
                     " " +
                     t("bezoekFotos") +
+                    "\n" +
+
+                    bijlagen.length +
+                    " " +
+                    t("backupBijlagen") +
+                    "\n\n" +
+
+                    t("backupPdfNietInbegrepen") +
                     "\n\n" +
 
                     t("backupVervangenUitleg")
@@ -463,7 +521,15 @@ function backupHerstellen(event){
 
                                 fotosBezoek.length +
                                 " " +
-                                t("bezoekFotos")
+                                t("bezoekFotos") +
+                                "\n" +
+
+                                bijlagen.length +
+                                " " +
+                                t("backupBijlagen") +
+                                "\n\n" +
+
+                                t("backupPdfNietInbegrepen")
 
                             );
 
@@ -529,7 +595,8 @@ function gegevensHerstellen(
                     "bezoeken",
                     "ideeen",
                     "fotosRestaurant",
-                    "fotosBezoek"
+                    "fotosBezoek",
+                    "bijlagen"
                 ],
                 "readwrite"
             );
@@ -565,6 +632,12 @@ function gegevensHerstellen(
             );
 
 
+        let bijlagenStore =
+            transaction.objectStore(
+                "bijlagen"
+            );
+
+
         /* =========================================
            BESTAANDE GEGEVENS WISSEN
            ========================================= */
@@ -578,6 +651,8 @@ function gegevensHerstellen(
         fotosRestaurantStore.clear();
 
         fotosBezoekStore.clear();
+
+        bijlagenStore.clear();
 
 
         /* =========================================
@@ -687,6 +762,45 @@ function gegevensHerstellen(
 
                     fotosBezoekStore.put(
                         foto
+                    );
+
+                }
+            );
+
+        }
+
+
+        /* =========================================
+           PDF-BIJLAGEN (alleen metadata; de inhoud
+           komt na inloggen/synchroniseren uit de
+           cloud terug)
+           ========================================= */
+
+        if(
+            Array.isArray(
+                backup.bijlagen
+            )
+        ){
+
+            backup.bijlagen.forEach(
+                function(bijlage){
+
+                    let record = {
+                        id: bijlage.id,
+                        restaurantId: bijlage.restaurantId,
+                        bestandsnaam: bijlage.bestandsnaam,
+                        grootte: bijlage.grootte,
+                        bijgewerktOp:
+                            bijlage.bijgewerktOp || null
+                    };
+
+                    if(bijlage.storagePad){
+                        record.storagePad =
+                            bijlage.storagePad;
+                    }
+
+                    bijlagenStore.put(
+                        record
                     );
 
                 }
