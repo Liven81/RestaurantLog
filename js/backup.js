@@ -216,7 +216,7 @@ function backupMaken(){
                                                 t("backupBijlagen") +
                                                 "\n\n" +
 
-                                                t("backupPdfNietInbegrepen")
+                                                t("backupBijlagenNietInbegrepen")
 
                                             );
 
@@ -420,7 +420,7 @@ function backupHerstellen(event){
                     t("backupBijlagen") +
                     "\n\n" +
 
-                    t("backupPdfNietInbegrepen") +
+                    t("backupBijlagenNietInbegrepen") +
                     "\n\n" +
 
                     t("backupVervangenUitleg")
@@ -529,7 +529,7 @@ function backupHerstellen(event){
                                 t("backupBijlagen") +
                                 "\n\n" +
 
-                                t("backupPdfNietInbegrepen")
+                                t("backupBijlagenNietInbegrepen")
 
                             );
 
