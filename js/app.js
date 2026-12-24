@@ -3,7 +3,7 @@
    index.html samen. De updatecontrole hieronder vergelijkt
    APP_VERSIE met versie.json; als die niet mee verhoogd
    wordt, zien gebruikers geen update-melding. */
-const APP_VERSIE = "v20.3";
+const APP_VERSIE = "v20.4";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
@@ -60,8 +60,13 @@ let updateLaatsteControle = 0;
 let updateWeggeklikt = false;
 let updateNieuweVersie = null;
 
-/* Versies vergelijken per deel, zodat v20.1 > v20 en
-   v21 > v20.1 (niet als 201 lezen). */
+/* Versies vergelijken per deel, zodat v2.4 > v2.3 en
+   v2.3 niet als 23 gelezen wordt.
+   Hernummering 2026-12-24: de oude telling liep tot
+   v20.4; daarna geldt v2.x (v2 = GitHub Liven81 +
+   Supabase-cloudsync, decimaal = featurefase). Een
+   serverversie 2.x is daarom nieuwer dan een lokale
+   20.x, en omgekeerd nooit. */
 function versieDelen(versie){
     return String(versie || "")
         .replace(/^v/i, "")
@@ -74,6 +79,13 @@ function versieDelen(versie){
 function versieIsNieuwer(nieuw, huidig){
     let a = versieDelen(nieuw);
     let b = versieDelen(huidig);
+    /* Hernummering: 2.x volgt op 20.x. */
+    if(a[0] === 2 && b[0] >= 20){
+        return true;
+    }
+    if(b[0] === 2 && a[0] >= 20){
+        return false;
+    }
     let lengte = Math.max(a.length, b.length);
     for(let i = 0; i < lengte; i++){
         let verschil = (a[i] || 0) - (b[i] || 0);
