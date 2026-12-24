@@ -49,6 +49,17 @@ if(pagina === "restaurantsPage"){
 
 }
 
+    // Statistieken laden
+
+    if(pagina === "statistiekenPage"){
+
+        if(typeof toonStatistieken === "function"){
+            toonStatistieken();
+        }
+
+    }
+
+
     // Favorieten laden
 
     if(pagina === "favorietenPage"){
