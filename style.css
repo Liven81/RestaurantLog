@@ -1078,3 +1078,40 @@ button:active {
 button:disabled {
     opacity: 0.55;
 }
+
+.update-banner {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--oranje);
+    color: var(--wit);
+    border-radius: 12px;
+    padding: 10px 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    font-weight: 600;
+}
+
+.update-banner span {
+    flex: 1;
+}
+
+.update-banner button {
+    background: var(--wit);
+    color: var(--oranje-donker);
+    border: none;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.update-banner .update-banner-sluit {
+    background: transparent;
+    color: var(--wit);
+    padding: 8px 4px;
+}
