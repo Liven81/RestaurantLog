@@ -20,6 +20,17 @@ let syncGebruiker = null;
 let syncHuishouden = null;
 let syncBezig = false;
 
+/* Pdf-bijlagen (v2.4): zolang de SQL
+   (supabase-bijlagen.sql) niet gedraaid is, bestaat
+   de tabel horeca_bijlagen nog niet. Dan degradeert
+   alleen het bijlagen-deel: de rest van de sync
+   werkt gewoon door en pdf's blijven lokaal tot de
+   tabel er is. */
+let syncBijlagenTabelOntbreekt = false;
+let syncPrullenbakBezig = false;
+const SYNC_PDF_MAX_BYTES = 10 * 1024 * 1024;
+const SYNC_PRULLENBAK_DAGEN = 30;
+
 /* Automatische sync: na een lokale wijziging (met
    debounce, zodat een reeks wijzigingen één sync
    wordt), bij terugkeer naar de app, bij online
@@ -88,7 +99,8 @@ function syncAantallenTekst(aantallen){
         restaurants: aantallen.restaurants,
         bezoeken: aantallen.bezoeken,
         ideeen: aantallen.ideeen,
-        fotos: aantallen.fotos
+        fotos: aantallen.fotos,
+        bijlagen: aantallen.bijlagen || 0
     });
 
 }
@@ -132,7 +144,8 @@ function syncKnoppenBijwerken(){
         "syncLogoutKnop",
         "syncNuKnop",
         "syncOpruimKnop",
-        "syncFotoOpruimKnop"
+        "syncFotoOpruimKnop",
+        "prullenbakVernieuwKnop"
     ].forEach(function(id){
 
         let knop = document.getElementById(id);
@@ -236,7 +249,8 @@ async function syncLokaleData(){
         syncStoreAlles("bezoeken"),
         syncStoreAlles("ideeen"),
         syncStoreAlles("fotosRestaurant"),
-        syncStoreAlles("fotosBezoek")
+        syncStoreAlles("fotosBezoek"),
+        syncStoreAlles("bijlagen")
     ]);
 
     return {
@@ -244,7 +258,8 @@ async function syncLokaleData(){
         bezoeken: resultaten[1],
         ideeen: resultaten[2],
         fotosRestaurant: resultaten[3],
-        fotosBezoek: resultaten[4]
+        fotosBezoek: resultaten[4],
+        bijlagen: resultaten[5]
     };
 
 }
@@ -258,7 +273,8 @@ function syncLokaleAantallen(data){
         ideeen: data.ideeen.length,
         fotos:
             data.fotosRestaurant.length +
-            data.fotosBezoek.length
+            data.fotosBezoek.length,
+        bijlagen: (data.bijlagen || []).length
     };
 
 }
@@ -616,6 +632,8 @@ async function syncSessieControleren(autoSync){
     }
 
     syncKnoppenBijwerken();
+    prullenbakBijwerken(false);
+    bijlagenStatusBijwerken();
 
 }
 
@@ -770,6 +788,8 @@ async function syncUitloggen(){
 
     syncStatus(t("syncUitgelogd"), "");
     syncKnoppenBijwerken();
+    prullenbakBijwerken(false);
+    bijlagenStatusBijwerken();
 
 }
 
@@ -813,20 +833,85 @@ async function syncCloudTabel(tabel){
 }
 
 
+/* Bestaat de bijlagen-tabel nog niet (SQL nog niet
+   gedraaid)? PostgREST geeft dan PGRST205 ("Could
+   not find the table ... in the schema cache"),
+   Postgres zelf 42P01. Alleen die fout degraderen
+   we; andere fouten blijven echte sync-fouten. */
+function syncBijlagenTabelFout(fout){
+
+    if(!fout){
+        return false;
+    }
+
+    let code = String(fout.code || "");
+    let melding = String(fout.message || fout);
+
+    return code === "PGRST205" ||
+        code === "42P01" ||
+        (
+            melding.indexOf("horeca_bijlagen") !== -1 &&
+            (
+                /schema cache/i.test(melding) ||
+                /does not exist/i.test(melding) ||
+                /could not find/i.test(melding)
+            )
+        );
+
+}
+
+
+async function syncCloudBijlagen(){
+
+    try{
+
+        let rijen =
+            await syncCloudTabel("horeca_bijlagen");
+
+        syncBijlagenTabelOntbreekt = false;
+
+        return rijen;
+
+    }
+    catch(fout){
+
+        if(syncBijlagenTabelFout(fout)){
+
+            syncBijlagenTabelOntbreekt = true;
+
+            console.warn(
+                "Tabel horeca_bijlagen bestaat nog niet; " +
+                "pdf-bijlagen synchroniseren nog niet."
+            );
+
+            return [];
+
+        }
+
+        throw fout;
+
+    }
+
+}
+
+
 async function syncCloudData(){
 
     let resultaten = await Promise.all([
         syncCloudTabel("horeca_restaurants"),
         syncCloudTabel("horeca_bezoeken"),
         syncCloudTabel("horeca_ideeen"),
-        syncCloudTabel("horeca_fotos")
+        syncCloudTabel("horeca_fotos"),
+        syncCloudBijlagen()
     ]);
 
     return {
         restaurants: resultaten[0],
         bezoeken: resultaten[1],
         ideeen: resultaten[2],
-        fotos: resultaten[3]
+        fotos: resultaten[3],
+        bijlagen: resultaten[4],
+        bijlagenOntbreekt: syncBijlagenTabelOntbreekt
     };
 
 }
@@ -846,7 +931,8 @@ function syncCloudAantallen(cloud){
         restaurants: actief(cloud.restaurants),
         bezoeken: actief(cloud.bezoeken),
         ideeen: actief(cloud.ideeen),
-        fotos: actief(cloud.fotos)
+        fotos: actief(cloud.fotos),
+        bijlagen: actief(cloud.bijlagen || [])
     };
 
 }
@@ -987,6 +1073,60 @@ function syncIdeeNaarLokaal(rij){
 }
 
 
+function syncBijlagePad(bijlageId){
+
+    return syncHuishouden.id +
+        "/bijlage-" +
+        syncIdNaarCloud(bijlageId) +
+        ".pdf";
+
+}
+
+
+function syncBijlageNaarCloud(bijlage, nu){
+
+    return {
+        id: syncIdNaarCloud(bijlage.id),
+        huishouden_id: syncHuishouden.id,
+        restaurant_id:
+            syncIdNaarCloud(bijlage.restaurantId),
+        bestandsnaam: bijlage.bestandsnaam || "bijlage.pdf",
+        storage_pad:
+            bijlage.storagePad ||
+            syncBijlagePad(bijlage.id),
+        grootte:
+            bijlage.grootte === null ||
+            bijlage.grootte === undefined
+                ? null
+                : Number(bijlage.grootte),
+        bijgewerkt_op: bijlage.bijgewerktOp || nu,
+        verwijderd_op: null
+    };
+
+}
+
+
+function syncBijlageNaarLokaal(rij, dataUrl){
+
+    let bijlage = {
+        id: syncIdNaarLokaal(rij.id),
+        restaurantId:
+            syncIdNaarLokaal(rij.restaurant_id),
+        bestandsnaam: rij.bestandsnaam || "bijlage.pdf",
+        grootte: rij.grootte,
+        storagePad: rij.storage_pad,
+        bijgewerktOp: rij.bijgewerkt_op
+    };
+
+    if(dataUrl){
+        bijlage.data = dataUrl;
+    }
+
+    return bijlage;
+
+}
+
+
 /* =====================================================
    FOTO'S: DATA-URL <-> BLOB
    ===================================================== */
@@ -1097,6 +1237,7 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
     let bezoekIds = [];
     let ideeIds = [];
     let fotoIds = [];
+    let bijlageIds = [];
 
     wachtrij.forEach(function(item){
 
@@ -1108,6 +1249,9 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
         }
         else if(item.type === "idee"){
             ideeIds.push(item.id);
+        }
+        else if(item.type === "bijlage"){
+            bijlageIds.push(String(item.id));
         }
         else if(item.type === "foto"){
 
@@ -1202,9 +1346,33 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
 
     });
 
+    (cloud.bijlagen || []).forEach(function(bijlage){
+
+        if(
+            restaurantIds.indexOf(
+                String(bijlage.restaurant_id)
+            ) !== -1 &&
+            bijlageIds.indexOf(String(bijlage.id)) === -1
+        ){
+            bijlageIds.push(String(bijlage.id));
+        }
+
+    });
+
     await syncSoftDelete(
         "horeca_fotos", fotoIds, nu
     );
+
+    /* Bijlagen alleen soft-deleten als de tabel
+       bestaat; anders blijven de wachtrij-items staan
+       tot de SQL gedraaid is. */
+    if(!cloud.bijlagenOntbreekt){
+
+        await syncSoftDelete(
+            "horeca_bijlagen", bijlageIds, nu
+        );
+
+    }
 
     await syncSoftDelete(
         "horeca_bezoeken", bezoekIds, nu
@@ -1238,7 +1406,19 @@ async function syncWachtrijVerwerken(cloud, nu, lokaal){
     markeer(cloud.ideeen, ideeIds);
     markeer(cloud.fotos, fotoIds);
 
-    syncWachtrijBewaren([]);
+    if(!cloud.bijlagenOntbreekt){
+        markeer(cloud.bijlagen || [], bijlageIds);
+    }
+
+    /* Wachtrij leegmaken, behalve bijlage-items als
+       de bijlagen-tabel nog niet bestaat. */
+    syncWachtrijBewaren(
+        cloud.bijlagenOntbreekt
+            ? wachtrij.filter(function(item){
+                return item.type === "bijlage";
+            })
+            : []
+    );
 
     return wachtrij.length;
 
@@ -1358,7 +1538,8 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
         restaurants: 0,
         bezoeken: 0,
         ideeen: 0,
-        fotos: 0
+        fotos: 0,
+        bijlagen: 0
     };
 
     let fouten = [];
@@ -1367,10 +1548,13 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
     let cloudBezoeken = syncNaarMap(cloud.bezoeken);
     let cloudIdeeen = syncNaarMap(cloud.ideeen);
     let cloudFotos = syncNaarMap(cloud.fotos);
+    let cloudBijlagen =
+        syncNaarMap(cloud.bijlagen || []);
 
     let overgeslagen = {
         bezoeken: [],
-        fotos: []
+        fotos: [],
+        bijlagen: []
     };
 
     /* Restaurants eerst (bezoeken verwijzen ernaar). */
@@ -1698,6 +1882,176 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
 
     }
 
+    /* Pdf-bijlagen één voor één uploaden, net als
+       foto's. Bestaat de tabel nog niet, dan slaan we
+       dit deel stil over (melding staat in de
+       bijlagen-sectie op de detailpagina); de rest
+       van de sync gaat gewoon door. */
+
+    if(!cloud.bijlagenOntbreekt){
+
+        let lokaleBijlagen = lokaal.bijlagen || [];
+
+        let geldigeBijlagen = lokaleBijlagen.filter(
+            function(bijlage){
+
+                let ouderBekend =
+                    !!bekendeRestaurantIds[
+                        String(bijlage.restaurantId)
+                    ];
+
+                if(!ouderBekend){
+
+                    overgeslagen.bijlagen.push({
+                        id: bijlage.id,
+                        bestandsnaam:
+                            bijlage.bestandsnaam || ""
+                    });
+
+                }
+
+                return ouderBekend;
+
+            }
+        );
+
+        let teUploadenBijlagen = geldigeBijlagen.filter(
+            function(bijlage){
+
+                return syncMoetUploaden(
+                    bijlage,
+                    cloudBijlagen[String(bijlage.id)]
+                );
+
+            }
+        );
+
+        for(
+            let i = 0;
+            i < teUploadenBijlagen.length;
+            i++
+        ){
+
+            let bijlage = teUploadenBijlagen[i];
+
+            try{
+
+                if(!bijlage.data){
+
+                    /* Alleen metadata lokaal (bv. na een
+                       backup-herstel) en niets actiefs in
+                       de cloud om de inhoud van te halen:
+                       melden, niet uploaden. Staat de
+                       bijlage wél actief in de cloud, dan
+                       vult de pull de inhoud aan. */
+
+                    let cloudRij =
+                        cloudBijlagen[String(bijlage.id)];
+
+                    if(!cloudRij || cloudRij.verwijderd_op){
+
+                        fouten.push(syncTekst(
+                            "syncBijlageZonderInhoud",
+                            {
+                                naam:
+                                    bijlage.bestandsnaam ||
+                                    String(bijlage.id)
+                            }
+                        ));
+
+                    }
+
+                    continue;
+
+                }
+
+                let omgezet =
+                    syncDataUrlNaarBlob(bijlage.data);
+
+                let pad = syncBijlagePad(bijlage.id);
+
+                let upload = await syncClient.storage
+                    .from(SYNC_BUCKET)
+                    .upload(pad, omgezet.blob, {
+                        contentType: "application/pdf",
+                        upsert: true
+                    });
+
+                if(upload.error){
+                    throw upload.error;
+                }
+
+                bijlage.storagePad = pad;
+
+                let resultaat = await syncClient
+                    .from("horeca_bijlagen")
+                    .upsert(
+                        syncBijlageNaarCloud(bijlage, nu),
+                        { onConflict: "id" }
+                    );
+
+                if(resultaat.error){
+
+                    if(syncBijlagenTabelFout(resultaat.error)){
+
+                        /* Tabel verdween onderweg / bestond
+                           toch niet: degraderen. */
+                        syncBijlagenTabelOntbreekt = true;
+                        cloud.bijlagenOntbreekt = true;
+                        break;
+
+                    }
+
+                    throw resultaat.error;
+
+                }
+
+                /* Cloudpad lokaal bewaren, zodat openen
+                   via een signed URL kan. Rechtstreeks in
+                   de store, zonder tijdstempel-wijziging:
+                   geen sync-lus. Niet als de bijlage
+                   tijdens deze sync alweer verwijderd is
+                   (wachtrij-item), anders komt ze lokaal
+                   even terug. */
+                let intussenVerwijderd =
+                    syncWachtrij().some(function(item){
+                        return item.type === "bijlage" &&
+                            String(item.id) ===
+                            String(bijlage.id);
+                    });
+
+                if(!intussenVerwijderd){
+                    await syncStoreZet("bijlagen", bijlage);
+                }
+
+                geupload.bijlagen++;
+
+            }
+            catch(fout){
+
+                console.error(
+                    "Pdf-bijlage uploaden mislukt:",
+                    bijlage.id,
+                    fout
+                );
+
+                fouten.push(syncTekst(
+                    "syncBijlageUploadFout",
+                    {
+                        naam:
+                            bijlage.bestandsnaam ||
+                            String(bijlage.id),
+                        melding:
+                            fout.message || String(fout)
+                    }
+                ));
+
+            }
+
+        }
+
+    }
+
     /* Legacy-opruiming: pas als elke geldige lokale
        foto onder zijn geprefixte id in de cloud staat
        (net geüpload of al aanwezig) en er geen foto-
@@ -1870,6 +2224,30 @@ function syncWeesTekst(overgeslagen){
 
     }
 
+    let bijlagen = overgeslagen.bijlagen || [];
+
+    if(bijlagen.length > 0){
+
+        let namen = bijlagen.slice(0, 10).map(
+            function(item){
+                return item.bestandsnaam ||
+                    String(item.id);
+            }
+        ).join(", ");
+
+        if(bijlagen.length > 10){
+            namen += ", …";
+        }
+
+        delen.push(
+            syncTekst("syncWeesBijlagen", {
+                aantal: bijlagen.length,
+                details: namen
+            })
+        );
+
+    }
+
     return delen.join(" ");
 
 }
@@ -1939,6 +2317,29 @@ async function syncLokaalVerwijderenMetKinderen(
 
     }
 
+    for(
+        let i = 0;
+        i < (lokaal.bijlagen || []).length;
+        i++
+    ){
+
+        let bijlage = lokaal.bijlagen[i];
+
+        if(
+            verwijderdeRestaurantIds[
+                String(bijlage.restaurantId)
+            ]
+        ){
+
+            await syncStoreVerwijder(
+                "bijlagen",
+                bijlage.id
+            );
+
+        }
+
+    }
+
     let bezoekIdLijst = Object.keys(bezoekIds);
 
     for(let i = 0; i < bezoekIdLijst.length; i++){
@@ -1971,7 +2372,8 @@ async function syncDownloaden(lokaal, cloud, voortgang){
         restaurants: 0,
         bezoeken: 0,
         ideeen: 0,
-        fotos: 0
+        fotos: 0,
+        bijlagen: 0
     };
 
     let fouten = [];
@@ -1982,6 +2384,8 @@ async function syncDownloaden(lokaal, cloud, voortgang){
         syncNaarMap(lokaal.bezoeken);
     let lokaleIdeeen =
         syncNaarMap(lokaal.ideeen);
+    let lokaleBijlagen =
+        syncNaarMap(lokaal.bijlagen || []);
 
     let lokaleFotos = {};
 
@@ -2068,6 +2472,34 @@ async function syncDownloaden(lokaal, cloud, voortgang){
                         ? "fotosRestaurant"
                         : "fotosBezoek",
                     ontleed.lokaalId
+                );
+
+            }
+
+        }
+
+    }
+
+    /* Soft-deleted bijlagen lokaal verwijderen,
+       zodat ze niet terugkeren vóór een herstel uit
+       de prullenbak. Bestaat de tabel nog niet, dan
+       raken we lokale bijlagen niet aan. */
+
+    if(!cloud.bijlagenOntbreekt){
+
+        for(
+            let i = 0;
+            i < (cloud.bijlagen || []).length;
+            i++
+        ){
+
+            let rij = cloud.bijlagen[i];
+
+            if(rij.verwijderd_op){
+
+                await syncStoreVerwijder(
+                    "bijlagen",
+                    syncIdNaarLokaal(rij.id)
                 );
 
             }
@@ -2278,6 +2710,90 @@ async function syncDownloaden(lokaal, cloud, voortgang){
 
     }
 
+    /* Pdf-bijlagen downloaden die lokaal ontbreken,
+       nieuwer zijn in de cloud, of lokaal alleen als
+       metadata bestaan (backup-herstel: inhoud
+       aanvullen). */
+
+    if(!cloud.bijlagenOntbreekt){
+
+        let teDownloadenBijlagen =
+            (cloud.bijlagen || []).filter(function(rij){
+
+                if(rij.verwijderd_op){
+                    return false;
+                }
+
+                if(
+                    verwijderdeRestaurants[
+                        String(rij.restaurant_id)
+                    ]
+                ){
+                    return false;
+                }
+
+                let lokaalRecord =
+                    lokaleBijlagen[String(rij.id)];
+
+                return moetDownloaden(rij, lokaalRecord) ||
+                    !!(lokaalRecord && !lokaalRecord.data);
+
+            });
+
+        for(
+            let i = 0;
+            i < teDownloadenBijlagen.length;
+            i++
+        ){
+
+            let rij = teDownloadenBijlagen[i];
+
+            try{
+
+                let download = await syncClient.storage
+                    .from(SYNC_BUCKET)
+                    .download(rij.storage_pad);
+
+                if(download.error){
+                    throw download.error;
+                }
+
+                let dataUrl =
+                    await syncBlobNaarDataUrl(download.data);
+
+                await syncStoreZet(
+                    "bijlagen",
+                    syncBijlageNaarLokaal(rij, dataUrl)
+                );
+
+                gedownload.bijlagen++;
+
+            }
+            catch(fout){
+
+                console.error(
+                    "Pdf-bijlage downloaden mislukt:",
+                    rij.id,
+                    fout
+                );
+
+                fouten.push(syncTekst(
+                    "syncBijlageDownloadFout",
+                    {
+                        naam:
+                            rij.bestandsnaam ||
+                            String(rij.id),
+                        melding:
+                            fout.message || String(fout)
+                    }
+                ));
+
+            }
+
+        }
+
+    }
+
     return {
         gedownload: gedownload,
         fouten: fouten
@@ -2319,6 +2835,10 @@ function syncUiVerversen(){
 
             if(typeof toonRestaurantFotos === "function"){
                 toonRestaurantFotos();
+            }
+
+            if(typeof toonBijlagen === "function"){
+                toonBijlagen();
             }
 
         }
@@ -2926,6 +3446,15 @@ async function synchroniseerNu(automatisch){
             syncLokaleAantallen(lokaalVoor);
 
         let cloud = await syncCloudData();
+
+        /* Prullenbak: items die langer dan 30 dagen
+           soft-deleted zijn, definitief verwijderen
+           (rijen + bestanden). Gebeurt bij elke sync,
+           dus ook bij het openen van de app. Een fout
+           hier blokkeert de sync zelf niet. */
+        let purgeResultaat =
+            await syncPrullenbakPurgeren(cloud);
+
         let aantallenCloudVoor =
             syncCloudAantallen(cloud);
 
@@ -2934,11 +3463,13 @@ async function synchroniseerNu(automatisch){
             aantallenCloudVoor.bezoeken === 0 &&
             aantallenCloudVoor.ideeen === 0 &&
             aantallenCloudVoor.fotos === 0 &&
+            aantallenCloudVoor.bijlagen === 0 &&
             (
                 aantallenLokaalVoor.restaurants > 0 ||
                 aantallenLokaalVoor.bezoeken > 0 ||
                 aantallenLokaalVoor.ideeen > 0 ||
-                aantallenLokaalVoor.fotos > 0
+                aantallenLokaalVoor.fotos > 0 ||
+                aantallenLokaalVoor.bijlagen > 0
             );
 
         syncStatus(
@@ -2992,6 +3523,10 @@ async function synchroniseerNu(automatisch){
                 downloadResultaat.fouten
             );
 
+        if(purgeResultaat.fout){
+            fouten.push(purgeResultaat.fout);
+        }
+
         try{
 
             localStorage.setItem(
@@ -3011,6 +3546,8 @@ async function synchroniseerNu(automatisch){
                 uploadResultaat.geupload.ideeen,
             geuploadFotos:
                 uploadResultaat.geupload.fotos,
+            geuploadBijlagen:
+                uploadResultaat.geupload.bijlagen || 0,
             gedownloadRestaurants:
                 downloadResultaat.gedownload.restaurants,
             gedownloadBezoeken:
@@ -3019,6 +3556,8 @@ async function synchroniseerNu(automatisch){
                 downloadResultaat.gedownload.ideeen,
             gedownloadFotos:
                 downloadResultaat.gedownload.fotos,
+            gedownloadBijlagen:
+                downloadResultaat.gedownload.bijlagen || 0,
             lokaal:
                 syncAantallenTekst(aantallenLokaalNa),
             cloud:
@@ -3085,6 +3624,7 @@ async function synchroniseerNu(automatisch){
         syncLaatsteSyncEinde = Date.now();
         syncKnoppenBijwerken();
         syncOpruimKnopBijwerken();
+        prullenbakBijwerken(false);
 
         /* Wijziging tijdens deze sync: nog één
            automatische sync erachteraan. */
@@ -3095,6 +3635,1679 @@ async function synchroniseerNu(automatisch){
             syncAutomatischPlannen();
 
         }
+
+    }
+
+}
+
+
+
+/* =====================================================
+   PDF-BIJLAGEN: UI OP DE DETAILPAGINA (v2.4)
+   ===================================================== */
+
+function bijlageGrootteTekst(bytes){
+
+    if(
+        bytes === null ||
+        bytes === undefined ||
+        isNaN(Number(bytes))
+    ){
+        return "";
+    }
+
+    let getal = Number(bytes);
+
+    if(getal < 1024){
+        return getal + " B";
+    }
+
+    if(getal < 1024 * 1024){
+        return Math.round(getal / 1024) + " KB";
+    }
+
+    return (getal / (1024 * 1024))
+        .toFixed(1)
+        .replace(".", ",") + " MB";
+
+}
+
+
+/* Controle vóór het inlezen: alleen pdf, max. 10 MB.
+   Geeft een fouttekst terug of null als het mag. */
+function pdfBestandControleren(bestand){
+
+    let naam = String(
+        bestand && bestand.name || ""
+    ).toLowerCase();
+
+    let type = String(
+        bestand && bestand.type || ""
+    ).toLowerCase();
+
+    if(
+        type !== "application/pdf" &&
+        naam.slice(-4) !== ".pdf"
+    ){
+        return t("pdfAlleenPdf");
+    }
+
+    if(
+        bestand.size &&
+        bestand.size > SYNC_PDF_MAX_BYTES
+    ){
+
+        return syncTekst("pdfTeGroot", {
+            grootte: (
+                bestand.size / (1024 * 1024)
+            ).toFixed(1).replace(".", ",")
+        });
+
+    }
+
+    return null;
+
+}
+
+
+function bijlagenStatusBijwerken(){
+
+    let el = document.getElementById("bijlagenStatus");
+
+    if(!el){
+        return;
+    }
+
+    if(syncBijlagenTabelOntbreekt){
+
+        el.textContent = t("bijlagenTabelOntbreekt");
+        el.className = "bijlagen-status fout";
+
+    }
+    else if(!syncGebruiker){
+
+        el.textContent = t("bijlagenAlleenLokaal");
+        el.className = "bijlagen-status";
+
+    }
+    else{
+
+        el.textContent = "";
+        el.className = "bijlagen-status hidden";
+
+    }
+
+}
+
+
+function toonBijlagen(){
+
+    bijlagenStatusBijwerken();
+
+    let container =
+        document.getElementById("bijlagenLijst");
+
+    if(!container){
+        return;
+    }
+
+    if(
+        typeof huidigRestaurant === "undefined" ||
+        !huidigRestaurant
+    ){
+        container.innerHTML = "";
+        return;
+    }
+
+    let restaurantId = huidigRestaurant.id;
+
+    bijlagenOphalen(restaurantId, function(bijlagen){
+
+        /* Alleen renderen als we nog op dezelfde
+           detailpagina zitten. */
+        if(
+            !huidigRestaurant ||
+            huidigRestaurant.id !== restaurantId
+        ){
+            return;
+        }
+
+        container.innerHTML = "";
+
+        if(!bijlagen || bijlagen.length === 0){
+
+            let leeg = document.createElement("p");
+            leeg.className = "bijlagen-leeg";
+            leeg.textContent = t("geenBijlagen");
+            container.appendChild(leeg);
+            return;
+
+        }
+
+        bijlagen
+            .slice()
+            .sort(function(a, b){
+                return String(a.bestandsnaam || "")
+                    .localeCompare(
+                        String(b.bestandsnaam || "")
+                    );
+            })
+            .forEach(function(bijlage){
+
+                let item = document.createElement("div");
+                item.className = "bijlage-item";
+
+                let info = document.createElement("div");
+                info.className = "bijlage-info";
+
+                let naam = document.createElement("span");
+                naam.className = "bijlage-naam";
+                naam.textContent =
+                    "📄 " +
+                    (bijlage.bestandsnaam || "bijlage.pdf");
+
+                let grootte =
+                    document.createElement("span");
+                grootte.className = "bijlage-grootte";
+                grootte.textContent =
+                    bijlageGrootteTekst(bijlage.grootte);
+
+                info.appendChild(naam);
+                info.appendChild(grootte);
+
+                let knoppen =
+                    document.createElement("div");
+                knoppen.className = "bijlage-knoppen";
+
+                let openKnop =
+                    document.createElement("button");
+                openKnop.type = "button";
+                openKnop.textContent = t("bijlageOpenen");
+                openKnop.onclick = function(){
+                    bijlageOpenen(bijlage.id, false);
+                };
+
+                let downloadKnop =
+                    document.createElement("button");
+                downloadKnop.type = "button";
+                downloadKnop.textContent =
+                    t("bijlageDownloaden");
+                downloadKnop.onclick = function(){
+                    bijlageOpenen(bijlage.id, true);
+                };
+
+                let verwijderKnop =
+                    document.createElement("button");
+                verwijderKnop.type = "button";
+                verwijderKnop.className =
+                    "bijlage-verwijder";
+                verwijderKnop.textContent = "🗑";
+                verwijderKnop.setAttribute(
+                    "aria-label",
+                    t("verwijderen")
+                );
+                verwijderKnop.onclick = function(){
+                    bijlageVerwijderenKlik(bijlage.id);
+                };
+
+                knoppen.appendChild(openKnop);
+                knoppen.appendChild(downloadKnop);
+                knoppen.appendChild(verwijderKnop);
+
+                item.appendChild(info);
+                item.appendChild(knoppen);
+                container.appendChild(item);
+
+            });
+
+    });
+
+}
+
+
+function pdfToevoegen(event){
+
+    if(
+        typeof huidigRestaurant === "undefined" ||
+        !huidigRestaurant
+    ){
+        return;
+    }
+
+    let restaurantId = huidigRestaurant.id;
+    let bestanden = Array.from(event.target.files || []);
+
+    bestanden.forEach(function(bestand){
+
+        let fout = pdfBestandControleren(bestand);
+
+        if(fout){
+            alert(fout);
+            return;
+        }
+
+        let reader = new FileReader();
+
+        reader.onload = function(e){
+
+            let bijlage = {
+                restaurantId: restaurantId,
+                bestandsnaam: bestand.name,
+                grootte: bestand.size,
+                data: e.target.result
+            };
+
+            bijlageOpslaan(bijlage, function(){
+                toonBijlagen();
+            });
+
+        };
+
+        reader.onerror = function(){
+            alert(t("pdfLezenFout"));
+        };
+
+        reader.readAsDataURL(bestand);
+
+    });
+
+    event.target.value = "";
+
+}
+
+
+async function bijlageRecordOphalen(id){
+
+    let alle = await syncStoreAlles("bijlagen");
+
+    return alle.find(function(bijlage){
+        return String(bijlage.id) === String(id);
+    }) || null;
+
+}
+
+
+/* Openen/downloaden: ingelogd en al geüpload -> via
+   signed URL uit de private bucket. Anders (offline,
+   nog niet gesynct, tabel ontbreekt) de lokale kopie.
+   Zonder lokale inhoud en zonder login: melding. */
+async function bijlageOpenen(id, downloaden){
+
+    let bijlage = await bijlageRecordOphalen(id);
+
+    if(!bijlage){
+        return;
+    }
+
+    /* Venster meteen openen (popup-blockers op iOS),
+       daarna pas navigeren. */
+    let venster = downloaden
+        ? null
+        : window.open("", "_blank");
+
+    let url = null;
+    let lokaleUrl = null;
+
+    if(
+        syncGebruiker &&
+        syncHuishouden &&
+        bijlage.storagePad &&
+        syncClientMaken()
+    ){
+
+        try{
+
+            let resultaat = await syncClient.storage
+                .from(SYNC_BUCKET)
+                .createSignedUrl(
+                    bijlage.storagePad,
+                    3600,
+                    downloaden
+                        ? {
+                            download:
+                                bijlage.bestandsnaam ||
+                                "bijlage.pdf"
+                        }
+                        : undefined
+                );
+
+            if(
+                !resultaat.error &&
+                resultaat.data &&
+                resultaat.data.signedUrl
+            ){
+                url = resultaat.data.signedUrl;
+            }
+
+        }
+        catch(fout){
+
+            console.error(
+                "Signed URL maken mislukt:",
+                fout
+            );
+
+        }
+
+    }
+
+    if(!url && bijlage.data){
+
+        try{
+
+            let omgezet =
+                syncDataUrlNaarBlob(bijlage.data);
+
+            lokaleUrl =
+                URL.createObjectURL(omgezet.blob);
+
+            url = lokaleUrl;
+
+        }
+        catch(fout){
+
+            console.error(
+                "Lokale pdf openen mislukt:",
+                fout
+            );
+
+        }
+
+    }
+
+    if(!url){
+
+        if(venster){
+            venster.close();
+        }
+
+        alert(t("bijlageNietLokaal"));
+        return;
+
+    }
+
+    if(downloaden){
+
+        let link = document.createElement("a");
+        link.href = url;
+        link.download =
+            bijlage.bestandsnaam || "bijlage.pdf";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+    }
+    else if(venster){
+
+        venster.location.href = url;
+
+    }
+    else{
+
+        window.open(url, "_blank");
+
+    }
+
+    if(lokaleUrl){
+
+        setTimeout(function(){
+            URL.revokeObjectURL(lokaleUrl);
+        }, 60000);
+
+    }
+
+}
+
+
+function bijlageVerwijderenKlik(id){
+
+    if(!confirm(t("bijlageVerwijderenBevestiging"))){
+        return;
+    }
+
+    bijlageVerwijderen(id);
+
+    setTimeout(toonBijlagen, 150);
+
+}
+
+
+/* =====================================================
+   PRULLENBAK (v2.4, idee 3)
+   Soft-deleted cloudrecords blijven 30 dagen
+   herstelbaar; daarna definitief verwijderen
+   (rij + bestand). Werkt via de cloud, dus alleen
+   ingelogd. Ongeprefixte legacy-foto-rijen (van
+   vóór de r-/b-prefix) staan bewust NIET in de
+   lijst: door de oude id-botsing is hun ouder
+   onzeker. Ze worden na 30 dagen wel mee
+   gepurged als opruiming.
+   ===================================================== */
+
+function prullenbakDagenResterend(verwijderdOp, nuMs){
+
+    let verstreken = Math.floor(
+        (nuMs - syncTijd(verwijderdOp)) /
+        (24 * 60 * 60 * 1000)
+    );
+
+    let resterend =
+        SYNC_PRULLENBAK_DAGEN - verstreken;
+
+    return Math.max(0, Math.min(
+        SYNC_PRULLENBAK_DAGEN,
+        resterend
+    ));
+
+}
+
+
+function prullenbakItems(cloud, nuMs){
+
+    nuMs = nuMs || Date.now();
+
+    let restaurants = syncNaarMap(cloud.restaurants);
+    let bezoeken = syncNaarMap(cloud.bezoeken);
+    let items = [];
+
+    function restaurantNaam(id){
+
+        let rij = restaurants[String(id)];
+
+        return rij && rij.naam ? rij.naam : "";
+
+    }
+
+    function voegToe(type, rij, naam, detail){
+
+        items.push({
+            type: type,
+            id: String(rij.id),
+            naam: naam,
+            detail: detail || "",
+            verwijderdOp: rij.verwijderd_op,
+            dagenResterend: prullenbakDagenResterend(
+                rij.verwijderd_op,
+                nuMs
+            )
+        });
+
+    }
+
+    cloud.restaurants.forEach(function(rij){
+
+        if(rij.verwijderd_op){
+
+            voegToe(
+                "restaurant",
+                rij,
+                rij.naam || String(rij.id),
+                rij.gemeente || ""
+            );
+
+        }
+
+    });
+
+    cloud.bezoeken.forEach(function(rij){
+
+        if(rij.verwijderd_op){
+
+            let naam = rij.datum
+                ? syncTekst("prullenbakBezoekNaam", {
+                    datum: String(rij.datum).slice(0, 10)
+                })
+                : t("prullenbakBezoekZonderDatum");
+
+            let ouder = restaurantNaam(rij.restaurant_id);
+
+            voegToe(
+                "bezoek",
+                rij,
+                naam,
+                ouder
+                    ? syncTekst("prullenbakBij", {
+                        naam: ouder
+                    })
+                    : ""
+            );
+
+        }
+
+    });
+
+    cloud.ideeen.forEach(function(rij){
+
+        if(rij.verwijderd_op){
+
+            let tekst = String(rij.tekst || "").trim();
+
+            if(tekst.length > 80){
+                tekst = tekst.slice(0, 80) + "…";
+            }
+
+            voegToe(
+                "idee",
+                rij,
+                tekst || String(rij.id),
+                ""
+            );
+
+        }
+
+    });
+
+    cloud.fotos.forEach(function(rij){
+
+        /* Legacy-rijen zonder prefix: niet tonen. */
+        if(
+            !rij.verwijderd_op ||
+            !syncFotoIdUitCloud(rij.id)
+        ){
+            return;
+        }
+
+        let naam = rij.datum
+            ? syncTekst("prullenbakFotoNaam", {
+                datum: String(rij.datum).slice(0, 10)
+            })
+            : t("prullenbakFotoZonderDatum");
+
+        let ouder = "";
+
+        if(rij.restaurant_id){
+            ouder = restaurantNaam(rij.restaurant_id);
+        }
+        else if(rij.bezoek_id){
+
+            let bezoek = bezoeken[String(rij.bezoek_id)];
+
+            if(bezoek){
+                ouder =
+                    restaurantNaam(bezoek.restaurant_id);
+            }
+
+        }
+
+        voegToe(
+            "foto",
+            rij,
+            naam,
+            ouder
+                ? syncTekst("prullenbakBij", {
+                    naam: ouder
+                })
+                : ""
+        );
+
+    });
+
+    (cloud.bijlagen || []).forEach(function(rij){
+
+        if(rij.verwijderd_op){
+
+            let ouder = restaurantNaam(rij.restaurant_id);
+
+            voegToe(
+                "bijlage",
+                rij,
+                rij.bestandsnaam || String(rij.id),
+                ouder
+                    ? syncTekst("prullenbakBij", {
+                        naam: ouder
+                    })
+                    : ""
+            );
+
+        }
+
+    });
+
+    items.sort(function(a, b){
+        return syncTijd(b.verwijderdOp) -
+            syncTijd(a.verwijderdOp);
+    });
+
+    return items;
+
+}
+
+
+/* Welke rijen herstellen mee?
+   - Horecazaak: ook bezoeken/foto's/bijlagen die
+     tegelijk met de zaak verwijderd zijn (zelfde
+     verwijderd_op: de verwijderwachtrij zet één
+     tijdstempel voor zaak + kinderen). Eerder apart
+     verwijderde kinderen blijven in de prullenbak.
+   - Bezoek: ook de zaak als die verwijderd is
+     (alleen de zaak, geen andere bezoeken), plus
+     foto's die tegelijk met het bezoek weggingen.
+   - Foto/bijlage: ook de ouder(s) als die
+     verwijderd zijn, anders blijft het herstelde
+     item onzichtbaar.
+   - Idee: alleen zichzelf. */
+function prullenbakHerstelSet(cloud, type, id){
+
+    let set = {
+        restaurants: [],
+        bezoeken: [],
+        ideeen: [],
+        fotos: [],
+        bijlagen: []
+    };
+
+    function voegToe(lijst, rijId){
+
+        if(lijst.indexOf(String(rijId)) === -1){
+            lijst.push(String(rijId));
+        }
+
+    }
+
+    let restaurants = syncNaarMap(cloud.restaurants);
+    let bezoeken = syncNaarMap(cloud.bezoeken);
+    let ideeen = syncNaarMap(cloud.ideeen);
+    let fotos = syncNaarMap(cloud.fotos);
+    let bijlagen = syncNaarMap(cloud.bijlagen || []);
+
+    function zelfdeTijd(rij, tijd){
+
+        return rij.verwijderd_op &&
+            syncTijd(rij.verwijderd_op) ===
+            syncTijd(tijd);
+
+    }
+
+    function restaurantHerstellen(rij, metKinderen){
+
+        voegToe(set.restaurants, rij.id);
+
+        if(!metKinderen){
+            return;
+        }
+
+        let bezoekIds = [];
+
+        cloud.bezoeken.forEach(function(bezoek){
+
+            if(
+                String(bezoek.restaurant_id) ===
+                    String(rij.id) &&
+                zelfdeTijd(bezoek, rij.verwijderd_op)
+            ){
+
+                voegToe(set.bezoeken, bezoek.id);
+                bezoekIds.push(String(bezoek.id));
+
+            }
+
+        });
+
+        cloud.fotos.forEach(function(foto){
+
+            let kind =
+                String(foto.restaurant_id) ===
+                    String(rij.id) ||
+                bezoekIds.indexOf(
+                    String(foto.bezoek_id)
+                ) !== -1;
+
+            if(
+                kind &&
+                zelfdeTijd(foto, rij.verwijderd_op)
+            ){
+                voegToe(set.fotos, foto.id);
+            }
+
+        });
+
+        (cloud.bijlagen || []).forEach(function(bijlage){
+
+            if(
+                String(bijlage.restaurant_id) ===
+                    String(rij.id) &&
+                zelfdeTijd(bijlage, rij.verwijderd_op)
+            ){
+                voegToe(set.bijlagen, bijlage.id);
+            }
+
+        });
+
+    }
+
+    function bezoekHerstellen(rij, metFotos){
+
+        voegToe(set.bezoeken, rij.id);
+
+        let ouder = restaurants[String(rij.restaurant_id)];
+
+        if(ouder && ouder.verwijderd_op){
+            voegToe(set.restaurants, ouder.id);
+        }
+
+        if(metFotos){
+
+            cloud.fotos.forEach(function(foto){
+
+                if(
+                    String(foto.bezoek_id) ===
+                        String(rij.id) &&
+                    zelfdeTijd(foto, rij.verwijderd_op)
+                ){
+                    voegToe(set.fotos, foto.id);
+                }
+
+            });
+
+        }
+
+    }
+
+    if(type === "restaurant"){
+
+        let rij = restaurants[String(id)];
+
+        if(rij){
+            restaurantHerstellen(rij, true);
+        }
+
+    }
+    else if(type === "bezoek"){
+
+        let rij = bezoeken[String(id)];
+
+        if(rij){
+            bezoekHerstellen(rij, true);
+        }
+
+    }
+    else if(type === "idee"){
+
+        if(ideeen[String(id)]){
+            voegToe(set.ideeen, id);
+        }
+
+    }
+    else if(type === "foto"){
+
+        let rij = fotos[String(id)];
+
+        if(rij){
+
+            voegToe(set.fotos, rij.id);
+
+            if(rij.bezoek_id){
+
+                let bezoek =
+                    bezoeken[String(rij.bezoek_id)];
+
+                if(bezoek && bezoek.verwijderd_op){
+                    bezoekHerstellen(bezoek, false);
+                }
+                else if(bezoek){
+
+                    let ouder = restaurants[
+                        String(bezoek.restaurant_id)
+                    ];
+
+                    if(ouder && ouder.verwijderd_op){
+                        voegToe(set.restaurants, ouder.id);
+                    }
+
+                }
+
+            }
+
+            if(rij.restaurant_id){
+
+                let ouder =
+                    restaurants[String(rij.restaurant_id)];
+
+                if(ouder && ouder.verwijderd_op){
+                    voegToe(set.restaurants, ouder.id);
+                }
+
+            }
+
+        }
+
+    }
+    else if(type === "bijlage"){
+
+        let rij = bijlagen[String(id)];
+
+        if(rij){
+
+            voegToe(set.bijlagen, rij.id);
+
+            let ouder =
+                restaurants[String(rij.restaurant_id)];
+
+            if(ouder && ouder.verwijderd_op){
+                voegToe(set.restaurants, ouder.id);
+            }
+
+        }
+
+    }
+
+    return set;
+
+}
+
+
+/* Wachtrij-items voor herstelde/definitief
+   verwijderde ids weghalen, zodat een nog niet
+   gesyncte verwijdering op dit toestel het item
+   niet meteen opnieuw soft-delete. */
+function prullenbakWachtrijOpschonen(set){
+
+    let perType = {
+        restaurant: set.restaurants,
+        bezoek: set.bezoeken,
+        idee: set.ideeen,
+        foto: set.fotos,
+        bijlage: set.bijlagen
+    };
+
+    syncWachtrijBewaren(
+        syncWachtrij().filter(function(item){
+
+            let ids = perType[item.type];
+
+            return !ids ||
+                ids.indexOf(String(item.id)) === -1;
+
+        })
+    );
+
+}
+
+
+function prullenbakStatus(tekst, soort){
+
+    let el =
+        document.getElementById("prullenbakStatus");
+
+    if(!el){
+        return;
+    }
+
+    el.textContent = tekst || "";
+    el.className =
+        "sync-status" +
+        (soort ? " sync-status-" + soort : "");
+
+}
+
+
+/* Definitief verwijderen van een set rijen:
+   eerst bestanden uit de bucket, dan rijen in
+   FK-volgorde (kinderen eerst). Lokale kopieën en
+   wachtrij-items gaan mee weg; de meegegeven
+   cloud-snapshot wordt bijgewerkt. */
+async function syncHardVerwijderen(cloud, set){
+
+    let fotoRijen = cloud.fotos.filter(function(rij){
+        return set.fotos.indexOf(String(rij.id)) !== -1;
+    });
+
+    let bijlageRijen = (cloud.bijlagen || []).filter(
+        function(rij){
+            return set.bijlagen.indexOf(
+                String(rij.id)
+            ) !== -1;
+        }
+    );
+
+    let paden = fotoRijen
+        .concat(bijlageRijen)
+        .map(function(rij){
+            return rij.storage_pad;
+        })
+        .filter(function(pad){
+            return !!pad;
+        });
+
+    for(let i = 0; i < paden.length; i += 100){
+
+        let resultaat = await syncClient.storage
+            .from(SYNC_BUCKET)
+            .remove(paden.slice(i, i + 100));
+
+        if(resultaat.error){
+            throw resultaat.error;
+        }
+
+    }
+
+    async function verwijderRijen(tabel, ids){
+
+        if(ids.length === 0){
+            return;
+        }
+
+        let resultaat = await syncClient
+            .from(tabel)
+            .delete()
+            .eq("huishouden_id", syncHuishouden.id)
+            .in("id", ids);
+
+        if(resultaat.error){
+            throw resultaat.error;
+        }
+
+    }
+
+    await verwijderRijen("horeca_fotos", set.fotos);
+
+    if(!cloud.bijlagenOntbreekt){
+        await verwijderRijen(
+            "horeca_bijlagen",
+            set.bijlagen
+        );
+    }
+
+    await verwijderRijen("horeca_bezoeken", set.bezoeken);
+    await verwijderRijen("horeca_ideeen", set.ideeen);
+    await verwijderRijen(
+        "horeca_restaurants",
+        set.restaurants
+    );
+
+    prullenbakWachtrijOpschonen(set);
+
+    /* Lokale kopieën weg (zouden er al niet meer
+       mogen zijn na de pull, maar zeker is zeker). */
+
+    for(let i = 0; i < set.fotos.length; i++){
+
+        let ontleed = syncFotoIdUitCloud(set.fotos[i]);
+
+        if(ontleed){
+
+            await syncStoreVerwijder(
+                ontleed.isRestaurantFoto
+                    ? "fotosRestaurant"
+                    : "fotosBezoek",
+                ontleed.lokaalId
+            );
+
+        }
+
+    }
+
+    let lokaleStores = [
+        ["bijlagen", set.bijlagen],
+        ["bezoeken", set.bezoeken],
+        ["ideeen", set.ideeen],
+        ["restaurants", set.restaurants]
+    ];
+
+    for(let i = 0; i < lokaleStores.length; i++){
+
+        let store = lokaleStores[i][0];
+        let ids = lokaleStores[i][1];
+
+        for(let j = 0; j < ids.length; j++){
+
+            await syncStoreVerwijder(
+                store,
+                syncIdNaarLokaal(ids[j])
+            );
+
+        }
+
+    }
+
+    function filterWeg(rijen, ids){
+
+        return rijen.filter(function(rij){
+            return ids.indexOf(String(rij.id)) === -1;
+        });
+
+    }
+
+    cloud.restaurants =
+        filterWeg(cloud.restaurants, set.restaurants);
+    cloud.bezoeken =
+        filterWeg(cloud.bezoeken, set.bezoeken);
+    cloud.ideeen =
+        filterWeg(cloud.ideeen, set.ideeen);
+    cloud.fotos =
+        filterWeg(cloud.fotos, set.fotos);
+    cloud.bijlagen =
+        filterWeg(cloud.bijlagen || [], set.bijlagen);
+
+    return set.restaurants.length +
+        set.bezoeken.length +
+        set.ideeen.length +
+        set.fotos.length +
+        set.bijlagen.length;
+
+}
+
+
+/* Set voor handmatig definitief verwijderen:
+   een zaak/bezoek neemt álle kinderen mee (ook
+   actieve of recenter verwijderde), anders zou de
+   FK-cascade dat alsnog doen zonder de bestanden
+   op te ruimen. De bevestigingstekst zegt dat. */
+function prullenbakHardSet(cloud, type, id){
+
+    let set = {
+        restaurants: [],
+        bezoeken: [],
+        ideeen: [],
+        fotos: [],
+        bijlagen: []
+    };
+
+    function voegToe(lijst, rijId){
+
+        if(lijst.indexOf(String(rijId)) === -1){
+            lijst.push(String(rijId));
+        }
+
+    }
+
+    if(type === "restaurant"){
+
+        voegToe(set.restaurants, id);
+
+        cloud.bezoeken.forEach(function(bezoek){
+
+            if(
+                String(bezoek.restaurant_id) ===
+                String(id)
+            ){
+                voegToe(set.bezoeken, bezoek.id);
+            }
+
+        });
+
+        cloud.fotos.forEach(function(foto){
+
+            if(
+                String(foto.restaurant_id) ===
+                    String(id) ||
+                set.bezoeken.indexOf(
+                    String(foto.bezoek_id)
+                ) !== -1
+            ){
+                voegToe(set.fotos, foto.id);
+            }
+
+        });
+
+        (cloud.bijlagen || []).forEach(function(bijlage){
+
+            if(
+                String(bijlage.restaurant_id) ===
+                String(id)
+            ){
+                voegToe(set.bijlagen, bijlage.id);
+            }
+
+        });
+
+    }
+    else if(type === "bezoek"){
+
+        voegToe(set.bezoeken, id);
+
+        cloud.fotos.forEach(function(foto){
+
+            if(String(foto.bezoek_id) === String(id)){
+                voegToe(set.fotos, foto.id);
+            }
+
+        });
+
+    }
+    else if(type === "idee"){
+        voegToe(set.ideeen, id);
+    }
+    else if(type === "foto"){
+        voegToe(set.fotos, id);
+    }
+    else if(type === "bijlage"){
+        voegToe(set.bijlagen, id);
+    }
+
+    return set;
+
+}
+
+
+/* Automatische purge: soft-deleted langer dan
+   30 dagen definitief verwijderen. Een zaak/bezoek
+   wacht als er nog een kind is dat niet zelf
+   verlopen is (recenter verwijderd of nog actief),
+   zodat dat kind zijn volle 30 dagen houdt en de
+   FK-cascade niets vroegtijdig meeneemt. Legacy-
+   foto-rijen purgen mee als opruiming. */
+async function syncPrullenbakPurgeren(cloud, nuMs){
+
+    nuMs = nuMs || Date.now();
+
+    let grens = nuMs -
+        SYNC_PRULLENBAK_DAGEN * 24 * 60 * 60 * 1000;
+
+    function verlopen(rij){
+
+        return !!rij.verwijderd_op &&
+            syncTijd(rij.verwijderd_op) < grens;
+
+    }
+
+    let set = {
+        restaurants: cloud.restaurants
+            .filter(verlopen)
+            .map(function(rij){ return String(rij.id); }),
+        bezoeken: cloud.bezoeken
+            .filter(verlopen)
+            .map(function(rij){ return String(rij.id); }),
+        ideeen: cloud.ideeen
+            .filter(verlopen)
+            .map(function(rij){ return String(rij.id); }),
+        fotos: cloud.fotos
+            .filter(verlopen)
+            .map(function(rij){ return String(rij.id); }),
+        bijlagen: (cloud.bijlagen || [])
+            .filter(verlopen)
+            .map(function(rij){ return String(rij.id); })
+    };
+
+    function inSet(lijst, id){
+        return lijst.indexOf(String(id)) !== -1;
+    }
+
+    let veranderd = true;
+
+    while(veranderd){
+
+        veranderd = false;
+
+        /* Bezoek wacht op niet-verlopen foto's. */
+        set.bezoeken = set.bezoeken.filter(
+            function(bezoekId){
+
+                let blokkeert = cloud.fotos.some(
+                    function(foto){
+
+                        return String(foto.bezoek_id) ===
+                                bezoekId &&
+                            !inSet(set.fotos, foto.id);
+
+                    }
+                );
+
+                if(blokkeert){
+                    veranderd = true;
+                }
+
+                return !blokkeert;
+
+            }
+        );
+
+        /* Zaak wacht op niet-verlopen kinderen. */
+        set.restaurants = set.restaurants.filter(
+            function(restaurantId){
+
+                let bezoekIds = cloud.bezoeken
+                    .filter(function(bezoek){
+                        return String(
+                            bezoek.restaurant_id
+                        ) === restaurantId;
+                    })
+                    .map(function(bezoek){
+                        return String(bezoek.id);
+                    });
+
+                let blokkeert =
+                    bezoekIds.some(function(bezoekId){
+                        return !inSet(
+                            set.bezoeken,
+                            bezoekId
+                        );
+                    }) ||
+                    cloud.fotos.some(function(foto){
+
+                        let kind =
+                            String(foto.restaurant_id) ===
+                                restaurantId ||
+                            bezoekIds.indexOf(
+                                String(foto.bezoek_id)
+                            ) !== -1;
+
+                        return kind &&
+                            !inSet(set.fotos, foto.id);
+
+                    }) ||
+                    (cloud.bijlagen || []).some(
+                        function(bijlage){
+
+                            return String(
+                                    bijlage.restaurant_id
+                                ) === restaurantId &&
+                                !inSet(
+                                    set.bijlagen,
+                                    bijlage.id
+                                );
+
+                        }
+                    );
+
+                if(blokkeert){
+                    veranderd = true;
+                }
+
+                return !blokkeert;
+
+            }
+        );
+
+    }
+
+    let totaal = set.restaurants.length +
+        set.bezoeken.length +
+        set.ideeen.length +
+        set.fotos.length +
+        set.bijlagen.length;
+
+    if(totaal === 0){
+        return { aantal: 0, fout: null };
+    }
+
+    try{
+
+        let aantal =
+            await syncHardVerwijderen(cloud, set);
+
+        console.log(
+            "Prullenbak-purge: " + aantal +
+            " record(s) definitief verwijderd."
+        );
+
+        return { aantal: aantal, fout: null };
+
+    }
+    catch(fout){
+
+        console.error(
+            "Prullenbak-purge mislukt:",
+            fout
+        );
+
+        return {
+            aantal: 0,
+            fout: syncTekst("prullenbakFout", {
+                melding:
+                    fout.message || String(fout)
+            })
+        };
+
+    }
+
+}
+
+
+async function prullenbakHerstellen(type, id, naam){
+
+    if(syncPrullenbakBezig || !syncGebruiker){
+        return;
+    }
+
+    syncPrullenbakBezig = true;
+    prullenbakStatus(t("prullenbakLaden"), "");
+
+    try{
+
+        let cloud = await syncCloudData();
+        let set = prullenbakHerstelSet(cloud, type, id);
+
+        /* Ouders eerst herstellen. De update-trigger
+           zet bijgewerkt_op op nu, zodat het andere
+           toestel het herstelde record bij de pull
+           opnieuw downloadt. */
+        async function herstelRijen(tabel, ids){
+
+            if(ids.length === 0){
+                return;
+            }
+
+            let resultaat = await syncClient
+                .from(tabel)
+                .update({ verwijderd_op: null })
+                .eq("huishouden_id", syncHuishouden.id)
+                .in("id", ids);
+
+            if(resultaat.error){
+                throw resultaat.error;
+            }
+
+        }
+
+        await herstelRijen(
+            "horeca_restaurants",
+            set.restaurants
+        );
+        await herstelRijen(
+            "horeca_bezoeken",
+            set.bezoeken
+        );
+        await herstelRijen("horeca_ideeen", set.ideeen);
+        await herstelRijen("horeca_fotos", set.fotos);
+
+        if(!cloud.bijlagenOntbreekt){
+            await herstelRijen(
+                "horeca_bijlagen",
+                set.bijlagen
+            );
+        }
+
+        prullenbakWachtrijOpschonen(set);
+
+        syncPrullenbakBezig = false;
+
+        /* Meteen syncen: haalt het herstelde lokaal
+           terug en zet het klaar voor het andere
+           toestel. */
+        await synchroniseerNu(false);
+
+        /* Liep er al een sync, dan deed de oproep
+           hierboven niets: plan er één achteraan
+           zodat het herstelde ook lokaal terugkomt. */
+        if(syncBezig){
+            syncAutomatischPlannen();
+        }
+
+        prullenbakStatus(
+            syncTekst("prullenbakHersteld", {
+                naam: naam
+            }),
+            "ok"
+        );
+
+        await prullenbakBijwerken(true);
+
+    }
+    catch(fout){
+
+        console.error("Herstellen mislukt:", fout);
+
+        prullenbakStatus(
+            syncTekst("prullenbakFout", {
+                melding:
+                    fout.message || String(fout)
+            }),
+            "fout"
+        );
+
+    }
+    finally{
+
+        syncPrullenbakBezig = false;
+
+    }
+
+}
+
+
+async function prullenbakDefinitiefVerwijderen(
+    type, id, naam
+){
+
+    if(syncPrullenbakBezig || !syncGebruiker){
+        return;
+    }
+
+    let sleutel = type === "restaurant"
+        ? "prullenbakDefinitiefRestaurantBevestiging"
+        : type === "bezoek"
+            ? "prullenbakDefinitiefBezoekBevestiging"
+            : "prullenbakDefinitiefBevestiging";
+
+    if(!confirm(syncTekst(sleutel, { naam: naam }))){
+        return;
+    }
+
+    syncPrullenbakBezig = true;
+    prullenbakStatus(t("prullenbakLaden"), "");
+
+    try{
+
+        let cloud = await syncCloudData();
+        let set = prullenbakHardSet(cloud, type, id);
+
+        await syncHardVerwijderen(cloud, set);
+
+        syncPrullenbakBezig = false;
+
+        prullenbakStatus(
+            syncTekst("prullenbakDefinitiefVerwijderd", {
+                naam: naam
+            }),
+            "ok"
+        );
+
+        syncUiVerversen();
+        await prullenbakBijwerken(true);
+
+    }
+    catch(fout){
+
+        console.error(
+            "Definitief verwijderen mislukt:",
+            fout
+        );
+
+        prullenbakStatus(
+            syncTekst("prullenbakFout", {
+                melding:
+                    fout.message || String(fout)
+            }),
+            "fout"
+        );
+
+    }
+    finally{
+
+        syncPrullenbakBezig = false;
+
+    }
+
+}
+
+
+let prullenbakTeller = 0;
+
+/* Lijst (opnieuw) laden. Zonder forceer alleen als
+   de instellingenpagina zichtbaar is, zodat een
+   sync op de achtergrond geen extra cloud-oproep
+   doet. Bij het openen van Instellingen en na
+   herstel/purge wordt geforceerd geladen; dat is
+   ook een purge-moment. */
+async function prullenbakBijwerken(forceer){
+
+    let container =
+        document.getElementById("prullenbakLijst");
+
+    if(!container){
+        return;
+    }
+
+    let pagina =
+        document.getElementById("instellingenPage");
+
+    if(
+        !forceer &&
+        pagina &&
+        pagina.classList.contains("hidden")
+    ){
+        return;
+    }
+
+    if(!syncGebruiker || !syncHuishouden){
+
+        container.innerHTML = "";
+
+        let uitleg = document.createElement("p");
+        uitleg.className = "sync-uitleg";
+        uitleg.textContent =
+            t("prullenbakNietIngelogd");
+        container.appendChild(uitleg);
+        return;
+
+    }
+
+    let teller = ++prullenbakTeller;
+
+    container.innerHTML = "";
+
+    let laden = document.createElement("p");
+    laden.className = "sync-uitleg";
+    laden.textContent = t("prullenbakLaden");
+    container.appendChild(laden);
+
+    try{
+
+        let cloud = await syncCloudData();
+
+        await syncPrullenbakPurgeren(cloud);
+
+        if(teller !== prullenbakTeller){
+            return;
+        }
+
+        let items = prullenbakItems(cloud);
+
+        container.innerHTML = "";
+
+        if(cloud.bijlagenOntbreekt){
+
+            let nota = document.createElement("p");
+            nota.className = "bijlagen-status fout";
+            nota.textContent =
+                t("bijlagenTabelOntbreekt");
+            container.appendChild(nota);
+
+        }
+
+        if(items.length === 0){
+
+            let leeg = document.createElement("p");
+            leeg.className = "sync-uitleg";
+            leeg.textContent = t("prullenbakLeeg");
+            container.appendChild(leeg);
+            return;
+
+        }
+
+        let typeSleutels = {
+            restaurant: "prullenbakTypeRestaurant",
+            bezoek: "prullenbakTypeBezoek",
+            idee: "prullenbakTypeIdee",
+            foto: "prullenbakTypeFoto",
+            bijlage: "prullenbakTypeBijlage"
+        };
+
+        items.forEach(function(item){
+
+            let blok = document.createElement("div");
+            blok.className = "prullenbak-item";
+
+            let info = document.createElement("div");
+            info.className = "prullenbak-info";
+
+            let naam = document.createElement("span");
+            naam.className = "prullenbak-naam";
+            naam.textContent =
+                t(typeSleutels[item.type]) +
+                ": " + item.naam;
+
+            let detail = document.createElement("span");
+            detail.className = "prullenbak-detail";
+
+            let datumTekst = syncTekst(
+                "prullenbakVerwijderdOp",
+                {
+                    datum: String(item.verwijderdOp)
+                        .slice(0, 10),
+                    dagen: item.dagenResterend
+                }
+            );
+
+            detail.textContent = item.detail
+                ? item.detail + " · " + datumTekst
+                : datumTekst;
+
+            info.appendChild(naam);
+            info.appendChild(detail);
+
+            let knoppen = document.createElement("div");
+            knoppen.className = "prullenbak-knoppen";
+
+            let herstelKnop =
+                document.createElement("button");
+            herstelKnop.type = "button";
+            herstelKnop.textContent =
+                t("prullenbakHerstellen");
+            herstelKnop.onclick = function(){
+                prullenbakHerstellen(
+                    item.type,
+                    item.id,
+                    item.naam
+                );
+            };
+
+            let definitiefKnop =
+                document.createElement("button");
+            definitiefKnop.type = "button";
+            definitiefKnop.className =
+                "prullenbak-definitief";
+            definitiefKnop.textContent =
+                t("prullenbakDefinitief");
+            definitiefKnop.onclick = function(){
+                prullenbakDefinitiefVerwijderen(
+                    item.type,
+                    item.id,
+                    item.naam
+                );
+            };
+
+            knoppen.appendChild(herstelKnop);
+            knoppen.appendChild(definitiefKnop);
+
+            blok.appendChild(info);
+            blok.appendChild(knoppen);
+            container.appendChild(blok);
+
+        });
+
+    }
+    catch(fout){
+
+        console.error("Prullenbak laden mislukt:", fout);
+
+        if(teller !== prullenbakTeller){
+            return;
+        }
+
+        container.innerHTML = "";
+
+        let melding = document.createElement("p");
+        melding.className = "sync-uitleg";
+        melding.textContent = syncTekst(
+            "prullenbakFout",
+            {
+                melding:
+                    fout.message || String(fout)
+            }
+        );
+        container.appendChild(melding);
 
     }
 
