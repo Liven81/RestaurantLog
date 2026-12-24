@@ -81,10 +81,13 @@ function lokaalGewijzigd(){
 
 function openDatabase(){
 
+    /* Versie 9 (v2.4): store "bijlagen" voor
+       pdf-bijlagen bij een horecazaak. Bestaande
+       stores/data blijven ongewijzigd bewaard. */
     let request =
         indexedDB.open(
             "RestaurantLogDB",
-            8
+            9
         );
 
 
@@ -232,6 +235,39 @@ function openDatabase(){
                 fotoBezoekStore.createIndex(
                     "bezoekId",
                     "bezoekId",
+                    {
+                        unique: false
+                    }
+                );
+
+            }
+
+
+            /* =================================================
+               PDF-BIJLAGEN (v2.4)
+               Metadata + pdf-inhoud als data-URL, zodat de
+               lijst en het openen ook offline werken.
+               ================================================= */
+
+            if(
+                !db.objectStoreNames.contains(
+                    "bijlagen"
+                )
+            ){
+
+                let bijlagenStore =
+                    db.createObjectStore(
+                        "bijlagen",
+                        {
+                            keyPath: "id",
+                            autoIncrement: true
+                        }
+                    );
+
+
+                bijlagenStore.createIndex(
+                    "restaurantId",
+                    "restaurantId",
                     {
                         unique: false
                     }
@@ -483,7 +519,8 @@ function restaurantVerwijderen(
                 "restaurants",
                 "bezoeken",
                 "fotosRestaurant",
-                "fotosBezoek"
+                "fotosBezoek",
+                "bijlagen"
             ],
             "readwrite"
         );
@@ -510,6 +547,12 @@ function restaurantVerwijderen(
     let fotosBezoekStore =
         transaction.objectStore(
             "fotosBezoek"
+        );
+
+
+    let bijlagenStore =
+        transaction.objectStore(
+            "bijlagen"
         );
 
 
@@ -542,6 +585,52 @@ function restaurantVerwijderen(
 
 
             if(cursor){
+
+                cursor.delete();
+
+                cursor.continue();
+
+            }
+
+        };
+
+
+    /* Pdf-bijlagen verwijderen en per bijlage een
+       soft delete plannen, zodat ze in de prullenbak
+       belanden (de sync breidt een restaurant-
+       verwijdering ook zelf uit naar bijlagen in de
+       cloud, als vangnet). */
+
+    let bijlageIndex =
+        bijlagenStore.index(
+            "restaurantId"
+        );
+
+
+    let bijlageRequest =
+        bijlageIndex.openCursor(
+            IDBKeyRange.only(id)
+        );
+
+
+    bijlageRequest.onsuccess =
+        function(event){
+
+            let cursor =
+                event.target.result;
+
+
+            if(cursor){
+
+                if(
+                    typeof syncVerwijderingGepland ===
+                    "function"
+                ){
+                    syncVerwijderingGepland(
+                        "bijlage",
+                        cursor.value.id
+                    );
+                }
 
                 cursor.delete();
 
@@ -1261,7 +1350,7 @@ function allesWissen(){
 
     let bevestiging =
         confirm(
-            "Ben je zeker dat je ALLE restaurants, bezoeken, ideeën en foto's wilt verwijderen?"
+            "Ben je zeker dat je ALLE restaurants, bezoeken, ideeën, foto's en pdf-bijlagen wilt verwijderen?"
         );
 
 
@@ -1279,7 +1368,8 @@ function allesWissen(){
                 "bezoeken",
                 "ideeen",
                 "fotosRestaurant",
-                "fotosBezoek"
+                "fotosBezoek",
+                "bijlagen"
             ],
             "readwrite"
         );
@@ -1307,6 +1397,11 @@ function allesWissen(){
 
     transaction.objectStore(
         "fotosBezoek"
+    ).clear();
+
+
+    transaction.objectStore(
+        "bijlagen"
     ).clear();
 
 
@@ -1429,5 +1524,215 @@ function alleBezoekFotosOphalen(callback){
             callback([]);
 
         };
+
+}
+
+/* =====================================================
+   PDF-BIJLAGEN (v2.4)
+   Record: { id, restaurantId, bestandsnaam, grootte,
+   data (pdf als data-URL, kan ontbreken na een
+   backup-herstel: dan alleen metadata), storagePad
+   (cloudpad zodra bekend), bijgewerktOp }
+   ===================================================== */
+
+function bijlageOpslaan(
+    bijlage,
+    callback
+){
+
+    syncStempel(bijlage);
+
+    let transaction =
+        db.transaction(
+            ["bijlagen"],
+            "readwrite"
+        );
+
+
+    let store =
+        transaction.objectStore(
+            "bijlagen"
+        );
+
+
+    let request =
+        store.put(
+            bijlage
+        );
+
+
+    request.onsuccess =
+        function(event){
+
+            bijlage.id =
+                event.target.result;
+
+        };
+
+
+    transaction.oncomplete =
+        function(){
+
+            lokaalGewijzigd();
+
+            if(callback){
+
+                callback(
+                    bijlage
+                );
+
+            }
+
+        };
+
+
+    transaction.onerror =
+        function(event){
+
+            console.error(
+                "Databasefout bij opslaan bijlage:",
+                event.target.error
+            );
+
+
+            alert(
+                "De pdf kon niet worden opgeslagen."
+            );
+
+        };
+
+}
+
+
+function bijlagenOphalen(
+    restaurantId,
+    callback
+){
+
+    let transaction =
+        db.transaction(
+            ["bijlagen"],
+            "readonly"
+        );
+
+
+    let store =
+        transaction.objectStore(
+            "bijlagen"
+        );
+
+
+    let index =
+        store.index(
+            "restaurantId"
+        );
+
+
+    let request =
+        index.getAll(
+            restaurantId
+        );
+
+
+    request.onsuccess =
+        function(){
+
+            callback(
+                request.result
+            );
+
+        };
+
+
+    request.onerror =
+        function(event){
+
+            console.error(
+                "Fout bij ophalen bijlagen:",
+                event.target.error
+            );
+
+
+            callback([]);
+
+        };
+
+}
+
+
+function alleBijlagenOphalen(callback){
+
+    let transaction =
+        db.transaction(
+            ["bijlagen"],
+            "readonly"
+        );
+
+
+    let store =
+        transaction.objectStore(
+            "bijlagen"
+        );
+
+
+    let request =
+        store.getAll();
+
+
+    request.onsuccess =
+        function(){
+
+            callback(
+                request.result
+            );
+
+        };
+
+
+    request.onerror =
+        function(event){
+
+            console.error(
+                "Fout bij ophalen bijlagen:",
+                event.target.error
+            );
+
+
+            callback([]);
+
+        };
+
+}
+
+
+function bijlageVerwijderen(
+    id
+){
+
+    /* Soft delete via de verwijderwachtrij: de bijlage
+       belandt na de sync in de prullenbak. */
+
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("bijlage", id);
+    }
+
+    let transaction =
+        db.transaction(
+            ["bijlagen"],
+            "readwrite"
+        );
+
+
+    let store =
+        transaction.objectStore(
+            "bijlagen"
+        );
+
+
+    store.delete(
+        id
+    );
+
+    transaction.oncomplete = lokaalGewijzigd;
 
 }
