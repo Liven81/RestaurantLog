@@ -3,7 +3,7 @@
    index.html samen. De updatecontrole hieronder vergelijkt
    APP_VERSIE met versie.json; als die niet mee verhoogd
    wordt, zien gebruikers geen update-melding. */
-const APP_VERSIE = "v20";
+const APP_VERSIE = "v20.1";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
@@ -15,6 +15,12 @@ if(appVersieElement){
 }
 
 console.log("HorecaLog geladen:", APP_VERSIE);
+
+/* Scoreblok in bezoekformulier alleen tonen als TOON_SCORE. */
+let scoreBlokElement = document.getElementById("scoreBlok");
+if(scoreBlokElement){
+    scoreBlokElement.classList.toggle("hidden", !TOON_SCORE);
+}
 
 openDatabase();
 
@@ -54,9 +60,28 @@ let updateLaatsteControle = 0;
 let updateWeggeklikt = false;
 let updateNieuweVersie = null;
 
-function versieNummer(versie){
-    let match = String(versie || "").match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : 0;
+/* Versies vergelijken per deel, zodat v20.1 > v20 en
+   v21 > v20.1 (niet als 201 lezen). */
+function versieDelen(versie){
+    return String(versie || "")
+        .replace(/^v/i, "")
+        .split(".")
+        .map(function(deel){
+            return parseInt(deel, 10) || 0;
+        });
+}
+
+function versieIsNieuwer(nieuw, huidig){
+    let a = versieDelen(nieuw);
+    let b = versieDelen(huidig);
+    let lengte = Math.max(a.length, b.length);
+    for(let i = 0; i < lengte; i++){
+        let verschil = (a[i] || 0) - (b[i] || 0);
+        if(verschil !== 0){
+            return verschil > 0;
+        }
+    }
+    return false;
 }
 
 function updateVernieuwUrl(){
@@ -127,8 +152,10 @@ async function updateControleren(){
         let data = await antwoord.json();
         if(
             data && data.versie &&
-            versieNummer(data.versie) >
-                versieNummer(APP_VERSIE)
+            versieIsNieuwer(
+                data.versie,
+                APP_VERSIE
+            )
         ){
             updateBannerTonen(data.versie);
         }
