@@ -1348,6 +1348,13 @@ function fotosBezoekOphalen(
 
 function allesWissen(){
 
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
+
     let bevestiging =
         confirm(
             "Ben je zeker dat je ALLE restaurants, bezoeken, ideeën, foto's en bijlagen wilt verwijderen?"
