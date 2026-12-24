@@ -153,8 +153,6 @@ const vertalingen = {
         bezoekRegistreren:
             "➕ Bezoek registreren",
 
-        kiesHorecazaak:
-            "Kies een horecazaak",
 
         bezoekNietOpgeslagen:
             "Bezoek niet opgeslagen. Toch weggaan?",
@@ -570,8 +568,6 @@ bezoekMeervoud: "bezoeken",
         bezoekRegistreren:
             "➕ Register visit",
 
-        kiesHorecazaak:
-            "Choose a restaurant",
 
         bezoekNietOpgeslagen:
             "Visit not saved. Leave anyway?",
@@ -987,8 +983,6 @@ bezoekMeervoud: "visits",
         bezoekRegistreren:
             "➕ Enregistrer une visite",
 
-        kiesHorecazaak:
-            "Choisissez un établissement",
 
         bezoekNietOpgeslagen:
             "Visite non enregistrée. Partir quand même ?",
