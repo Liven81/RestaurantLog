@@ -3,7 +3,7 @@
    index.html samen. De updatecontrole hieronder vergelijkt
    APP_VERSIE met versie.json; als die niet mee verhoogd
    wordt, zien gebruikers geen update-melding. */
-const APP_VERSIE = "v20.1";
+const APP_VERSIE = "v20.2";
 
 document.title = "HorecaLog " + APP_VERSIE;
 
