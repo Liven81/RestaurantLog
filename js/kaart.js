@@ -108,7 +108,10 @@ async function laadRestaurantsOpKaart() {
 const KAART_PIN_KLEUREN = {
     normaal: "#e67e22",
     wenslijst: "#8e44ad",
-    verborgen: "#7f8c8d"
+    /* Verborgen zaken krijgen bewust dezelfde
+       kleur als gewone zaken (Lieven, v2.16);
+       alleen de popup vermeldt "Verborgen". */
+    verborgen: "#e67e22"
 };
 
 
