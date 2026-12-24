@@ -1789,7 +1789,7 @@ function syncWeesTekst(overgeslagen){
         inhoud.push(
             item.datum
                 ? syncTekst("syncWeesDatum", {
-                    datum: item.datum
+                    datum: String(item.datum).slice(0, 10)
                 })
                 : t("syncWeesGeenDatum")
         );
@@ -1829,35 +1829,47 @@ function syncWeesTekst(overgeslagen){
 
     });
 
-    (overgeslagen.fotos || []).forEach(function(item){
+    let delen = [];
 
-        details.push(
-            syncTekst("syncWeesFoto", {
-                id: item.id,
-                datum: item.datum
-                    ? syncTekst("syncWeesDatum", {
-                        datum: item.datum
-                    })
-                    : t("syncWeesGeenDatum")
+    if(details.length > 0){
+
+        let getoond = details.slice(0, 10).join(" · ");
+
+        if(details.length > 10){
+            getoond += " · …";
+        }
+
+        delen.push(
+            syncTekst("syncWeesBezoeken", {
+                aantal: details.length,
+                details: getoond
             })
         );
 
-    });
-
-    if(details.length === 0){
-        return "";
     }
 
-    let getoond = details.slice(0, 10).join(" · ");
+    let fotos = overgeslagen.fotos || [];
 
-    if(details.length > 10){
-        getoond += " · …";
+    if(fotos.length > 0){
+
+        let ids = fotos.slice(0, 10).map(function(item){
+            return item.id;
+        }).join(", ");
+
+        if(fotos.length > 10){
+            ids += ", …";
+        }
+
+        delen.push(
+            syncTekst("syncWeesFotos", {
+                aantal: fotos.length,
+                ids: ids
+            })
+        );
+
     }
 
-    return syncTekst("syncWeesSamenvatting", {
-        aantal: details.length,
-        details: getoond
-    });
+    return delen.join(" ");
 
 }
 
@@ -2832,18 +2844,11 @@ async function synchroniseerNu(automatisch){
         }
         else if(weesTekst){
 
-            /* Sync geslaagd, maar weesrecords vragen
-               aandacht. Bij handmatige sync als
-               waarschuwing (foutkleur); bij automatische
-               sync neutraal, zodat de blijvende
-               weesfoto's niet bij elke auto-sync als
-               alarm in Instellingen staan. De tekst
-               blijft in beide gevallen volledig staan. */
+            /* Sync geslaagd: weesrecords zijn alleen
+               een neutrale melding, nooit rood. Alleen
+               echte fouten krijgen de foutkleur. */
 
-            syncStatus(
-                samenvatting,
-                automatisch ? "" : "fout"
-            );
+            syncStatus(samenvatting, "");
 
         }
         else{
