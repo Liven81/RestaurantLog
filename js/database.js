@@ -2,6 +2,57 @@ let db;
 let dbReady = false;
 let dbCallbacks = [];
 
+/* =====================================================
+   SYNC-HULP: UNIEKE ID'S EN TIJDSTEMPELS
+   Nieuwe records krijgen een tijd-gebaseerd numeriek
+   id, zodat twee toestellen offline geen botsende
+   auto-increment id's aanmaken. Bestaande id's blijven
+   ongewijzigd.
+   ===================================================== */
+
+function nieuwRecordId(){
+
+    return Date.now() * 1000 +
+        Math.floor(Math.random() * 1000);
+
+}
+
+
+function syncStempel(record){
+
+    if(record && typeof record === "object"){
+
+        if(
+            record.id === undefined ||
+            record.id === null
+        ){
+            record.id = nieuwRecordId();
+        }
+
+        record.bijgewerktOp =
+            new Date().toISOString();
+
+    }
+
+    return record;
+
+}
+
+
+function syncAlleenStempel(record){
+
+    if(record && typeof record === "object"){
+
+        record.bijgewerktOp =
+            new Date().toISOString();
+
+    }
+
+    return record;
+
+}
+
+
 
 /* =====================================================
    DATABASE OPENEN
@@ -176,6 +227,7 @@ function openDatabase(){
             db =
                 event.target.result;
 
+            window.db = db;
 
             dbReady = true;
 
@@ -254,6 +306,8 @@ function restaurantOpslaan(
     restaurant,
     callback
 ){
+
+    syncStempel(restaurant);
 
     let transaction =
         db.transaction(
@@ -365,6 +419,8 @@ function restaurantAanpassen(
     restaurant
 ){
 
+    syncAlleenStempel(restaurant);
+
     let transaction =
         db.transaction(
             ["restaurants"],
@@ -392,6 +448,10 @@ function restaurantAanpassen(
 function restaurantVerwijderen(
     id
 ){
+
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("restaurant", id);
+    }
 
     let transaction =
         db.transaction(
@@ -558,6 +618,8 @@ function bezoekOpslaan(
     callback
 ){
 
+    syncStempel(bezoek);
+
     let transaction =
         db.transaction(
             ["bezoeken"],
@@ -688,6 +750,8 @@ function bezoekAanpassen(
     bezoek
 ){
 
+    syncAlleenStempel(bezoek);
+
     let transaction =
         db.transaction(
             ["bezoeken"],
@@ -716,6 +780,8 @@ function ideeOpslaan(
     idee,
     callback
 ){
+
+    syncStempel(idee);
 
     let transaction =
         db.transaction(
@@ -801,6 +867,10 @@ function ideeVerwijderen(
     id
 ){
 
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("idee", id);
+    }
+
     let transaction =
         db.transaction(
             ["ideeen"],
@@ -829,6 +899,8 @@ function fotoRestaurantOpslaan(
     foto,
     callback
 ){
+
+    syncStempel(foto);
 
     let transaction =
         db.transaction(
@@ -962,6 +1034,10 @@ function fotoRestaurantVerwijderen(
     id
 ){
 
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("foto", id);
+    }
+
     let transaction =
         db.transaction(
             ["fotosRestaurant"],
@@ -990,6 +1066,8 @@ function fotoBezoekOpslaan(
     foto,
     callback
 ){
+
+    syncStempel(foto);
 
     let transaction =
         db.transaction(
