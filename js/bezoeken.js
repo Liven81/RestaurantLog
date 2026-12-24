@@ -1084,6 +1084,10 @@ let bevestiging =
             toonBezoeken();
             toonRestaurants();
 
+            if(typeof lokaalGewijzigd === "function"){
+                lokaalGewijzigd();
+            }
+
         };
 
 
@@ -1450,6 +1454,10 @@ function bezoekFotoVerwijderen(
                     bezoekId
                 );
 
+            }
+
+            if(typeof lokaalGewijzigd === "function"){
+                lokaalGewijzigd();
             }
 
         };
