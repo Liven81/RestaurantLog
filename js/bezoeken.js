@@ -1001,6 +1001,10 @@ let bevestiging =
         return;
     }
 
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("bezoek", id);
+    }
+
 
     let transaction =
         db.transaction(
@@ -1400,6 +1404,10 @@ function bezoekFotoVerwijderen(
 
     if(!bevestiging){
         return;
+    }
+
+    if(typeof syncVerwijderingGepland === "function"){
+        syncVerwijderingGepland("foto", fotoId);
     }
 
 
