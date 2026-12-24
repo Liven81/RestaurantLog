@@ -329,6 +329,10 @@ syncOpruimBevestiging: "{aantal} volledig lege bezoeken verwijderen? Ze hebben g
 syncOpruimBevestigingFotos: " {aantal} foto('s) die eraan hangen blijven lokaal bewaard.",
 syncOpruimKlaar: "{aantal} lege weesbezoeken verwijderd ✅",
 syncOpruimKlaarFotos: " {aantal} foto('s) blijven lokaal bewaard.",
+syncFotoOpruimUitleg: "{aantal} foto('s) horen bij geen enkele horecazaak of bezoek meer, zijn nergens in de app zichtbaar en staan alleen lokaal op dit toestel.",
+syncFotoOpruimKnop: "🧹 Verwijder {aantal} weesfoto's",
+syncFotoOpruimBevestiging: "{aantal} weesfoto's definitief verwijderen? Ze horen bij geen enkele horecazaak of bezoek, zijn nergens in de app zichtbaar en staan niet in de cloud. Dit verwijdert ze alleen op dit toestel en kan niet ongedaan worden gemaakt in de app.",
+syncFotoOpruimKlaar: "{aantal} weesfoto's verwijderd ✅",
 syncFout: "Synchroniseren mislukt: {melding}. Je lokale gegevens zijn ongewijzigd bewaard.",
 
 
@@ -718,6 +722,10 @@ syncOpruimBevestiging: "Delete {aantal} completely empty visits? They have no re
 syncOpruimBevestigingFotos: " {aantal} photo(s) attached to them will be kept locally.",
 syncOpruimKlaar: "{aantal} empty orphan visits deleted ✅",
 syncOpruimKlaarFotos: " {aantal} photo(s) kept locally.",
+syncFotoOpruimUitleg: "{aantal} photo(s) no longer belong to any restaurant or visit, are not visible anywhere in the app and exist only locally on this device.",
+syncFotoOpruimKnop: "🧹 Delete {aantal} orphan photos",
+syncFotoOpruimBevestiging: "Permanently delete {aantal} orphan photos? They belong to no restaurant or visit, are not visible anywhere in the app and are not in the cloud. This deletes them on this device only and cannot be undone in the app.",
+syncFotoOpruimKlaar: "{aantal} orphan photos deleted ✅",
 syncFout: "Sync failed: {melding}. Your local data has been kept unchanged.",
 
 
@@ -1107,6 +1115,10 @@ syncOpruimBevestiging: "Supprimer {aantal} visites complètement vides ? Elles n
 syncOpruimBevestigingFotos: " {aantal} photo(s) qui y sont liées seront conservées en local.",
 syncOpruimKlaar: "{aantal} visites orphelines vides supprimées ✅",
 syncOpruimKlaarFotos: " {aantal} photo(s) conservée(s) en local.",
+syncFotoOpruimUitleg: "{aantal} photo(s) n'appartiennent plus à aucun établissement ni visite, ne sont visibles nulle part dans l'app et existent uniquement en local sur cet appareil.",
+syncFotoOpruimKnop: "🧹 Supprimer {aantal} photos orphelines",
+syncFotoOpruimBevestiging: "Supprimer définitivement {aantal} photos orphelines ? Elles n'appartiennent à aucun établissement ni visite, ne sont visibles nulle part dans l'app et ne sont pas dans le cloud. Elles seront supprimées uniquement sur cet appareil, sans retour possible dans l'app.",
+syncFotoOpruimKlaar: "{aantal} photos orphelines supprimées ✅",
 syncFout: "Échec de synchronisation : {melding}. Vos données locales sont conservées inchangées.",
 
 
