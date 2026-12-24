@@ -1029,3 +1029,50 @@ button:active {
     text-align: center;
     cursor: pointer;
 }
+
+/* =====================================================
+   CLOUDSYNC
+   ===================================================== */
+
+.sync-uitleg {
+    color: var(--grijs);
+    line-height: 1.45;
+}
+
+.sync-status {
+    background: var(--wit);
+    border: 1px solid var(--lichtgrijs);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.sync-status:empty {
+    display: none;
+}
+
+.sync-status-ok {
+    border-color: #7bc47f;
+    background: #f0f9f0;
+}
+
+.sync-status-fout {
+    border-color: #e57373;
+    background: #fdf0f0;
+}
+
+.sync-account {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#syncAccountBlok button,
+#syncLoginBlok button {
+    margin-bottom: 12px;
+}
+
+button:disabled {
+    opacity: 0.55;
+}
