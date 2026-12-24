@@ -7,6 +7,106 @@ let uploadBezig = {};
 
 
 /* =====================================================
+   NIET-OPGESLAGEN BEZOEK WAARSCHUWING (idee 8)
+   Snapshot van het formulier bij openen; wijkt de
+   inhoud af en navigeert de gebruiker weg zonder
+   opslaan, dan eerst bevestigen.
+   ===================================================== */
+
+let bezoekFormSnapshot = null;
+let bezoekFotoGekozen = false;
+
+function bezoekFormWaarden(){
+
+    let datum = document.getElementById("bezoekDatum");
+    let score = document.getElementById("bezoekScore");
+    let opmerking =
+        document.getElementById("bezoekOpmerking");
+
+    return [
+        datum ? datum.value : "",
+        TOON_SCORE && score ? score.value : "",
+        opmerking ? opmerking.value : ""
+    ].join("|");
+
+}
+
+function bezoekFormSnapshotNemen(){
+
+    bezoekFormSnapshot = bezoekFormWaarden();
+    bezoekFotoGekozen = false;
+
+}
+
+function bezoekFormReset(){
+
+    bezoekFormSnapshot = null;
+    bezoekFotoGekozen = false;
+
+}
+
+function bezoekFormIsVuile(){
+
+    let formulier =
+        document.getElementById("nieuwBezoekForm");
+
+    if(
+        !formulier ||
+        formulier.classList.contains("hidden") ||
+        bezoekFormSnapshot === null
+    ){
+        return false;
+    }
+
+    return bezoekFotoGekozen ||
+        bezoekFormWaarden() !== bezoekFormSnapshot;
+
+}
+
+/* true = weggaan mag; false = gebruiker blijft. */
+function bezoekFormulierMagWeg(){
+
+    if(!bezoekFormIsVuile()){
+        return true;
+    }
+
+    if(confirm(t("bezoekNietOpgeslagen"))){
+        bezoekFormReset();
+        return true;
+    }
+
+    return false;
+
+}
+
+/* Foto gekozen in het formulier telt als wijziging. */
+document.addEventListener("change", function(event){
+
+    if(
+        event.target &&
+        event.target.type === "file" &&
+        String(event.target.id || "")
+            .indexOf("fotoBezoekInput") === 0 &&
+        event.target.files &&
+        event.target.files.length > 0
+    ){
+        bezoekFotoGekozen = true;
+    }
+
+});
+
+/* Pagina sluiten/herladen met vuil formulier. */
+window.addEventListener("beforeunload", function(event){
+
+    if(bezoekFormIsVuile()){
+        event.preventDefault();
+        event.returnValue = "";
+    }
+
+});
+
+
+/* =====================================================
    DATUMFORMAAT
    ===================================================== */
 
@@ -266,6 +366,7 @@ function toonBezoeken(){
         </span>
 
 
+${TOON_SCORE ? `
 <span class="bezoek-score">
 
     ${
@@ -283,7 +384,7 @@ function toonBezoeken(){
             )
     }
 
-</span>
+</span>` : ""}
 
 
         <button
@@ -335,6 +436,10 @@ function toonBezoeken(){
    ===================================================== */
 
 function nieuwBezoek(){
+
+    if(!bezoekFormulierMagWeg()){
+        return;
+    }
 
     bezoekBewerkModus =
         false;
@@ -409,6 +514,8 @@ function nieuwBezoek(){
         oudeFotoActie.remove();
     }
 
+    bezoekFormSnapshotNemen();
+
 }
 
 
@@ -482,6 +589,8 @@ function bezoekOpslaanNieuw(){
         bezoekBewerkModus =
             false;
 
+        bezoekFormReset();
+
 
         document
             .getElementById(
@@ -547,6 +656,8 @@ function bezoekOpslaanNieuw(){
             bezoekBewerkModus =
                 false;
 
+            bezoekFormReset();
+
 
             document
                 .getElementById(
@@ -578,6 +689,13 @@ function bezoekOpslaanNieuw(){
 function openBezoek(id){
 
     if(!huidigRestaurant){
+        return;
+    }
+
+    if(
+        bezoekFormIsVuile() &&
+        !bezoekFormulierMagWeg()
+    ){
         return;
     }
 
@@ -699,6 +817,8 @@ scoreSterrenTonen(
                 huidigBezoek.id
             );
 
+            bezoekFormSnapshotNemen();
+
         }
     );
 
@@ -712,6 +832,13 @@ scoreSterrenTonen(
 function bezoekBewerken(){
 
     if(!huidigBezoek){
+        return;
+    }
+
+    if(
+        bezoekFormIsVuile() &&
+        !bezoekFormulierMagWeg()
+    ){
         return;
     }
 
@@ -776,6 +903,8 @@ scoreSterrenTonen(
     toonFotoFormulier(
         huidigBezoek.id
     );
+
+    bezoekFormSnapshotNemen();
 
 }
 
