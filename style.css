@@ -1175,3 +1175,100 @@ button:disabled {
 }
 
 
+
+/* =====================================================
+   IN DE BUURT (idee 2)
+   ===================================================== */
+
+.in-de-buurt-knop {
+    margin-bottom: 12px;
+}
+
+.in-de-buurt-knop.actief {
+    background: #fff4e8;
+    border-color: var(--oranje);
+    color: var(--oranje-donker);
+    font-weight: 600;
+}
+
+.in-de-buurt-knop:disabled {
+    opacity: 0.6;
+}
+
+.in-de-buurt-status {
+    background: #fff4e8;
+    border: 1px solid var(--oranje);
+    color: var(--tekst);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.in-de-buurt-status.fout {
+    background: #fdecea;
+    border-color: #e57373;
+}
+
+#toonAllesKnop {
+    margin-bottom: 12px;
+}
+
+.in-de-buurt-kop h3 {
+    margin-bottom: 4px;
+}
+
+.in-de-buurt-kop p {
+    color: var(--grijs);
+    margin-top: 0;
+}
+
+.in-de-buurt-nota {
+    font-size: 14px;
+}
+
+.restaurant-afstand {
+    color: var(--oranje-donker);
+    font-weight: 600;
+}
+
+
+/* =====================================================
+   NAAMVOORSTELLEN OSM (idee 10)
+   ===================================================== */
+
+.naam-voorstellen {
+    margin: -4px 0 12px;
+}
+
+.naam-voorstel {
+    display: block;
+    text-align: left;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+}
+
+.naam-voorstel-naam {
+    display: block;
+    font-weight: 600;
+    color: var(--tekst);
+}
+
+.naam-voorstel-adres {
+    display: block;
+    color: var(--grijs);
+    font-size: 14px;
+    margin-top: 2px;
+}
+
+.naam-voorstel-leeg,
+.naam-voorstel-bron {
+    color: var(--grijs);
+    font-size: 14px;
+    margin: 4px 0 8px;
+}
+
+.naam-voorstel-gekozen {
+    color: var(--oranje-donker);
+    font-weight: 600;
+    margin: 4px 0 8px;
+}
