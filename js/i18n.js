@@ -150,6 +150,15 @@ const vertalingen = {
         updateVernieuw:
             "Vernieuw nu",
 
+        bezoekRegistreren:
+            "➕ Bezoek registreren",
+
+        kiesHorecazaak:
+            "Kies een horecazaak",
+
+        bezoekNietOpgeslagen:
+            "Bezoek niet opgeslagen. Toch weggaan?",
+
 
         // BEVESTIGINGEN
         verwijderenBevestiging:
@@ -557,6 +566,15 @@ bezoekMeervoud: "bezoeken",
 
         updateVernieuw:
             "Refresh now",
+
+        bezoekRegistreren:
+            "➕ Register visit",
+
+        kiesHorecazaak:
+            "Choose a restaurant",
+
+        bezoekNietOpgeslagen:
+            "Visit not saved. Leave anyway?",
 
 
         // CONFIRMATIONS
@@ -966,6 +984,15 @@ bezoekMeervoud: "visits",
         updateVernieuw:
             "Actualiser",
 
+        bezoekRegistreren:
+            "➕ Enregistrer une visite",
+
+        kiesHorecazaak:
+            "Choisissez un établissement",
+
+        bezoekNietOpgeslagen:
+            "Visite non enregistrée. Partir quand même ?",
+
 
         // CONFIRMATIONS
         verwijderenBevestiging:
@@ -1304,6 +1331,29 @@ function vertalingenToepassen(){
 }
 
 
+/* Actieve taalkeuze-knop markeren in Instellingen. */
+function taalKnoppenBijwerken(){
+
+    document
+        .querySelectorAll(".taal-knop")
+        .forEach(
+            function(knop){
+
+                let actief =
+                    knop.dataset.taal === huidigeTaal;
+
+                knop.classList.toggle("actief", actief);
+                knop.setAttribute(
+                    "aria-pressed",
+                    actief ? "true" : "false"
+                );
+
+            }
+        );
+
+}
+
+
 /* =====================================================
    TAAL INSTELLEN
 ===================================================== */
@@ -1344,13 +1394,7 @@ document.addEventListener(
     function(){
 
         vertalingenToepassen();
-
-        const taalSelect =
-            document.getElementById("taalSelect");
-
-        if(taalSelect){
-            taalSelect.value = huidigeTaal;
-        }
+        taalKnoppenBijwerken();
 
     }
 );
