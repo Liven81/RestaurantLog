@@ -1035,7 +1035,7 @@ function fotoRestaurantVerwijderen(
 ){
 
     if(typeof syncVerwijderingGepland === "function"){
-        syncVerwijderingGepland("foto", id);
+        syncVerwijderingGepland("foto", "r-" + id);
     }
 
     let transaction =
