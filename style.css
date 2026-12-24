@@ -1272,3 +1272,87 @@ button:disabled {
     font-weight: 600;
     margin: 4px 0 8px;
 }
+
+/* =====================================================
+   PDF-BIJLAGEN + PRULLENBAK (v2.4)
+   ===================================================== */
+
+.bijlagen-status {
+    background: #fff4e8;
+    border: 1px solid var(--oranje);
+    color: var(--tekst);
+    border-radius: 12px;
+    padding: 12px;
+    margin: 8px 0;
+    line-height: 1.45;
+}
+
+.bijlagen-status.fout {
+    background: #fdecea;
+    border-color: #e57373;
+}
+
+.bijlagen-leeg {
+    color: var(--grijs);
+    font-size: 14px;
+    margin: 4px 0 8px;
+}
+
+.bijlage-item,
+.prullenbak-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--wit);
+    border: 1px solid var(--lichtgrijs);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+
+.bijlage-info,
+.prullenbak-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.bijlage-naam,
+.prullenbak-naam {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.bijlage-grootte,
+.prullenbak-detail {
+    color: var(--grijs);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.bijlage-knoppen,
+.prullenbak-knoppen {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.bijlage-knoppen button,
+.prullenbak-knoppen button {
+    width: auto;
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 14px;
+}
+
+.prullenbak-definitief {
+    color: #b3261e;
+}
+
+#prullenbakVernieuwKnop {
+    margin-bottom: 12px;
+}
