@@ -72,16 +72,16 @@ async function laadRestaurantsOpKaart() {
             restaurants.forEach(
                 function(restaurant) {
 
-                    // Alleen bezochte zaken met een
-                    // bekende locatie: verborgen zaken
-                    // en wenslijstzaken (eigen pagina,
-                    // v2.14) krijgen geen pin.
+                    // Alle zaken met een bekende
+                    // locatie krijgen een pin (v2.15):
+                    // gewone, verborgen én
+                    // wenslijstzaken, elk met een
+                    // eigen pinkleur. Zonder
+                    // coördinaten geen pin.
 
                     if (
                         restaurant.lat &&
-                        restaurant.lng &&
-                        restaurant.verborgen !== true &&
-                        restaurant.wenslijst !== true
+                        restaurant.lng
                     ) {
 
                         plaatsMarker(
@@ -103,23 +103,107 @@ async function laadRestaurantsOpKaart() {
    MARKER PLAATSEN
    ===================================================== */
 
+/* Pinkleuren per categorie (v2.15), gelijk aan de
+   legenda op de kaartpagina. */
+const KAART_PIN_KLEUREN = {
+    normaal: "#e67e22",
+    wenslijst: "#8e44ad",
+    verborgen: "#7f8c8d"
+};
+
+
+/* Categorie van een zaak op de kaart. Een zaak die
+   tegelijk verborgen én wenslijst is, krijgt de
+   wenslijstkleur: "nog te bezoeken" is de actievere
+   status. */
+function kaartCategorie(restaurant) {
+
+    if (restaurant.wenslijst === true) {
+        return "wenslijst";
+    }
+
+    if (restaurant.verborgen === true) {
+        return "verborgen";
+    }
+
+    return "normaal";
+
+}
+
+
+function kaartPinIcoon(kleur) {
+
+    return L.divIcon({
+        className: "kaart-pin",
+        html:
+            '<svg width="28" height="40" viewBox="0 0 28 40" ' +
+            'xmlns="http://www.w3.org/2000/svg">' +
+            '<path d="M14 0C6.3 0 0 6.3 0 14c0 10.5 14 26 14 26s14-15.5 14-26C28 6.3 21.7 0 14 0z" ' +
+            'fill="' + kleur + '" stroke="#ffffff" stroke-width="2"/>' +
+            '<circle cx="14" cy="14" r="5.5" fill="#ffffff"/>' +
+            "</svg>",
+        iconSize: [28, 40],
+        iconAnchor: [14, 40],
+        popupAnchor: [0, -36]
+    });
+
+}
+
+
+function kaartOntsnap(tekst) {
+
+    return String(tekst == null ? "" : tekst)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+}
+
+
 function plaatsMarker(restaurant) {
+
+    let categorie =
+        kaartCategorie(restaurant);
 
     let marker =
         L.marker(
             [
                 restaurant.lat,
                 restaurant.lng
-            ]
+            ],
+            {
+                icon: kaartPinIcoon(
+                    KAART_PIN_KLEUREN[categorie]
+                )
+            }
         ).addTo(map);
+
+
+    let categorieLabel = "";
+
+    if (categorie === "wenslijst") {
+        categorieLabel =
+            "<br>📌 " + t("kaartLegendaWenslijst");
+    }
+    else if (categorie === "verborgen") {
+        categorieLabel =
+            "<br>👁️ " + t("kaartLegendaVerborgen");
+    }
 
 
     marker.bindPopup(
 
         "<b>" +
-        restaurant.naam +
+        kaartOntsnap(restaurant.naam) +
         "</b><br>" +
-        restaurant.gemeente
+        kaartOntsnap(restaurant.gemeente) +
+        categorieLabel +
+        '<br><a href="#" onclick="openRestaurant(' +
+        restaurant.id +
+        '); return false;">' +
+        t("kaartBekijkZaak") +
+        "</a>"
 
     );
 
