@@ -3,6 +3,736 @@
 ===================================================== */
 
 
+
+/* =====================================================
+   IN DE BUURT (idee 2)
+   Sorteert bestaande zaken met coördinaten op afstand
+   vanaf de huidige locatie. De locatie wordt alleen
+   op dit toestel gebruikt: niets wordt bewaard of
+   gesynchroniseerd.
+===================================================== */
+
+let inDeBuurtActief = false;
+let inDeBuurtPositie = null;
+let inDeBuurtBezig = false;
+
+
+function heeftLocatie(restaurant){
+
+    return restaurant &&
+        restaurant.lat !== null &&
+        restaurant.lat !== undefined &&
+        restaurant.lat !== "" &&
+        restaurant.lng !== null &&
+        restaurant.lng !== undefined &&
+        restaurant.lng !== "" &&
+        isFinite(Number(restaurant.lat)) &&
+        isFinite(Number(restaurant.lng));
+
+}
+
+
+/* Afstand in meters (haversine). */
+function afstandMeters(lat1, lng1, lat2, lng2){
+
+    let aardstraal = 6371000;
+    let rad = Math.PI / 180;
+    let dLat = (lat2 - lat1) * rad;
+    let dLng = (lng2 - lng1) * rad;
+    let a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * rad) *
+        Math.cos(lat2 * rad) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+
+    return 2 * aardstraal *
+        Math.asin(Math.min(1, Math.sqrt(a)));
+
+}
+
+
+/* "350 m" onder 1 km, daarna "2,4 km" (NL/FR komma,
+   EN punt). */
+function afstandTekst(meters){
+
+    if(meters < 1000){
+
+        let afgerond = meters >= 100
+            ? Math.round(meters / 10) * 10
+            : Math.round(meters);
+
+        return afgerond + " m";
+
+    }
+
+    let km = meters / 1000;
+    let tekst = km >= 100
+        ? String(Math.round(km))
+        : km.toFixed(1).replace(/\.0$/, "");
+
+    if(
+        typeof huidigeTaal === "undefined" ||
+        huidigeTaal !== "en"
+    ){
+        tekst = tekst.replace(".", ",");
+    }
+
+    return tekst + " km";
+
+}
+
+
+function inDeBuurtKnopBijwerken(){
+
+    let knop = document.getElementById("inDeBuurtKnop");
+    let allesKnop = document.getElementById("toonAllesKnop");
+
+    if(knop){
+
+        knop.disabled = inDeBuurtBezig;
+        knop.setAttribute(
+            "aria-pressed",
+            inDeBuurtActief ? "true" : "false"
+        );
+        knop.classList.toggle(
+            "actief",
+            inDeBuurtActief
+        );
+        knop.textContent = inDeBuurtBezig
+            ? t("inDeBuurtBezig")
+            : t("inDeBuurt");
+
+    }
+
+    if(allesKnop){
+        allesKnop.classList.toggle(
+            "hidden",
+            !inDeBuurtActief
+        );
+    }
+
+}
+
+
+function inDeBuurtStatusTonen(tekst, isFout){
+
+    let status =
+        document.getElementById("inDeBuurtStatus");
+
+    if(!status){
+        return;
+    }
+
+    if(!tekst){
+        status.textContent = "";
+        status.classList.add("hidden");
+        return;
+    }
+
+    status.textContent = tekst;
+    status.classList.remove("hidden");
+    status.classList.toggle("fout", !!isFout);
+
+}
+
+
+function locatieFoutTekst(fout){
+
+    if(fout && fout.code === 1){
+        return t("locatieGeweigerd");
+    }
+
+    if(fout && fout.code === 3){
+        return t("locatieTimeout");
+    }
+
+    return t("locatieNietBeschikbaar");
+
+}
+
+
+function inDeBuurtWisselen(){
+
+    if(inDeBuurtBezig){
+        return;
+    }
+
+    if(inDeBuurtActief){
+        inDeBuurtUit();
+        return;
+    }
+
+    if(
+        typeof navigator === "undefined" ||
+        !navigator.geolocation ||
+        !navigator.geolocation.getCurrentPosition
+    ){
+        inDeBuurtStatusTonen(
+            t("locatieNietOndersteund"),
+            true
+        );
+        return;
+    }
+
+    inDeBuurtBezig = true;
+    inDeBuurtStatusTonen("", false);
+    inDeBuurtKnopBijwerken();
+
+    navigator.geolocation.getCurrentPosition(
+        function(positie){
+
+            inDeBuurtBezig = false;
+            inDeBuurtActief = true;
+            inDeBuurtPositie = {
+                lat: positie.coords.latitude,
+                lng: positie.coords.longitude
+            };
+            inDeBuurtStatusTonen("", false);
+            inDeBuurtKnopBijwerken();
+            toonRestaurants();
+
+        },
+        function(fout){
+
+            inDeBuurtBezig = false;
+            inDeBuurtActief = false;
+            inDeBuurtPositie = null;
+            inDeBuurtKnopBijwerken();
+            inDeBuurtStatusTonen(
+                locatieFoutTekst(fout),
+                true
+            );
+
+        },
+        {
+            enableHighAccuracy: false,
+            timeout: 10000,
+            maximumAge: 60000
+        }
+    );
+
+}
+
+
+function inDeBuurtUit(){
+
+    inDeBuurtActief = false;
+    inDeBuurtPositie = null;
+    inDeBuurtStatusTonen("", false);
+    inDeBuurtKnopBijwerken();
+    toonRestaurants();
+
+}
+
+
+/* Zaken met coördinaten, dichtstbij eerst. Verborgen
+   zaken blijven verborgen; het zoekveld filtert mee. */
+function inDeBuurtLijst(zoekterm){
+
+    let zichtbaar = restaurants.filter(
+        function(r){
+
+            if(r.verborgen === true){
+                return false;
+            }
+
+            let naam = (r.naam || "").toLowerCase();
+            let gemeente =
+                (r.gemeente || "").toLowerCase();
+
+            return naam.includes(zoekterm) ||
+                gemeente.includes(zoekterm);
+
+        }
+    );
+
+    let zonderLocatie = zichtbaar.filter(
+        function(r){
+            return !heeftLocatie(r);
+        }
+    ).length;
+
+    let metAfstand = zichtbaar
+        .filter(heeftLocatie)
+        .map(function(r){
+
+            return {
+                restaurant: r,
+                afstand: afstandMeters(
+                    inDeBuurtPositie.lat,
+                    inDeBuurtPositie.lng,
+                    Number(r.lat),
+                    Number(r.lng)
+                )
+            };
+
+        })
+        .sort(function(a, b){
+            return a.afstand - b.afstand;
+        });
+
+    return {
+        items: metAfstand,
+        zonderLocatie: zonderLocatie
+    };
+
+}
+
+
+function toonInDeBuurt(zoekterm){
+
+    let lijst = document.getElementById("lijst");
+    let resultaat = inDeBuurtLijst(zoekterm || "");
+
+    lijst.innerHTML = "";
+
+    let kop = document.createElement("div");
+    kop.className = "in-de-buurt-kop";
+
+    let titel = document.createElement("h3");
+    titel.textContent = t("inDeBuurtTitel");
+    kop.appendChild(titel);
+
+    let uitleg = document.createElement("p");
+    uitleg.textContent = t("inDeBuurtUitleg");
+    kop.appendChild(uitleg);
+
+    if(resultaat.zonderLocatie > 0){
+
+        let nota = document.createElement("p");
+        nota.className = "in-de-buurt-nota";
+        nota.textContent = t("inDeBuurtGeenLocatie")
+            .replace(
+                "{aantal}",
+                resultaat.zonderLocatie
+            );
+        kop.appendChild(nota);
+
+    }
+
+    lijst.appendChild(kop);
+
+    if(resultaat.items.length === 0){
+
+        let leeg = document.createElement("p");
+        leeg.className = "geen-resultaten";
+        leeg.textContent = t("inDeBuurtGeenZaken");
+        lijst.appendChild(leeg);
+        return;
+
+    }
+
+    resultaat.items.forEach(function(item){
+
+        let r = item.restaurant;
+
+        let kaart = document.createElement("div");
+        kaart.className = "restaurant-card";
+        kaart.onclick = function(){
+            openRestaurant(r.id);
+        };
+
+        let rij = document.createElement("div");
+        rij.className = "restaurant-naam";
+
+        let links = document.createElement("span");
+        links.textContent = r.naam;
+
+        let gemeente = document.createElement("span");
+        gemeente.className = "gemeente";
+        gemeente.textContent = r.gemeente
+            ? " " + r.gemeente
+            : "";
+        links.appendChild(gemeente);
+        rij.appendChild(links);
+
+        if(r.favoriet){
+
+            let hart = document.createElement("span");
+            hart.className = "restaurant-favoriet";
+            hart.textContent = "❤️";
+            rij.appendChild(hart);
+
+        }
+
+        kaart.appendChild(rij);
+
+        let info = document.createElement("div");
+        info.className = "restaurant-info";
+
+        let afstand = document.createElement("span");
+        afstand.className = "restaurant-afstand";
+        afstand.textContent =
+            "📍 " + afstandTekst(item.afstand);
+        info.appendChild(afstand);
+
+        kaart.appendChild(info);
+        lijst.appendChild(kaart);
+
+    });
+
+}
+
+
+/* =====================================================
+   NAAMVOORSTELLEN VIA OPENSTREETMAP (idee 10)
+   Tijdens het typen van de naam zoeken we mee via
+   Nominatim (zoals de kaart al doet). Een voorstel
+   vult naam, gemeente en lat/lng in; het formulier
+   heeft geen straatvelden, dus het adres tonen we
+   alleen in het voorstel zelf. OSM heeft geen foto's
+   van zaken. Handmatig typen blijft altijd werken.
+===================================================== */
+
+let naamVoorstelTimer = null;
+let naamVoorstelVolgnummer = 0;
+let naamVoorstelAbort = null;
+let gekozenVoorstelLocatie = null;
+
+
+function naamVoorstelUrl(zoekterm, gemeente){
+
+    let vraag = zoekterm;
+
+    if(gemeente){
+        vraag += ", " + gemeente;
+    }
+
+    return "https://nominatim.openstreetmap.org/search" +
+        "?format=json" +
+        "&limit=5" +
+        "&addressdetails=1" +
+        "&accept-language=nl" +
+        "&q=" + encodeURIComponent(vraag);
+
+}
+
+
+function voorstelNaam(resultaat){
+
+    if(resultaat.name){
+        return resultaat.name;
+    }
+
+    let adres = resultaat.address || {};
+    let kandidaten = [
+        adres.amenity,
+        adres.shop,
+        adres.tourism,
+        adres.leisure,
+        adres.building
+    ];
+
+    for(let i = 0; i < kandidaten.length; i++){
+        if(kandidaten[i]){
+            return kandidaten[i];
+        }
+    }
+
+    return (resultaat.display_name || "")
+        .split(",")[0]
+        .trim();
+
+}
+
+
+function voorstelGemeente(resultaat){
+
+    let adres = resultaat.address || {};
+
+    return adres.city ||
+        adres.town ||
+        adres.village ||
+        adres.municipality ||
+        adres.county ||
+        "";
+
+}
+
+
+function voorstelAdresTekst(resultaat){
+
+    let adres = resultaat.address || {};
+    let delen = [];
+
+    let straat = [adres.road, adres.house_number]
+        .filter(Boolean)
+        .join(" ");
+
+    if(straat){
+        delen.push(straat);
+    }
+
+    let plaats = [adres.postcode, voorstelGemeente(resultaat)]
+        .filter(Boolean)
+        .join(" ");
+
+    if(plaats){
+        delen.push(plaats);
+    }
+
+    if(delen.length === 0){
+        return resultaat.display_name || "";
+    }
+
+    return delen.join(", ");
+
+}
+
+
+function naamVoorstellenVerbergen(){
+
+    let blok =
+        document.getElementById("naamVoorstellen");
+
+    if(blok){
+        blok.innerHTML = "";
+        blok.classList.add("hidden");
+    }
+
+}
+
+
+function naamVoorstellenTonen(resultaten){
+
+    let blok =
+        document.getElementById("naamVoorstellen");
+
+    if(!blok){
+        return;
+    }
+
+    blok.innerHTML = "";
+    blok.classList.remove("hidden");
+
+    if(!resultaten || resultaten.length === 0){
+
+        let leeg = document.createElement("p");
+        leeg.className = "naam-voorstel-leeg";
+        leeg.textContent = t("naamGeenVoorstellen");
+        blok.appendChild(leeg);
+        return;
+
+    }
+
+    resultaten.forEach(function(resultaat){
+
+        let knop = document.createElement("button");
+        knop.type = "button";
+        knop.className = "naam-voorstel";
+
+        let naam = document.createElement("span");
+        naam.className = "naam-voorstel-naam";
+        naam.textContent = voorstelNaam(resultaat);
+        knop.appendChild(naam);
+
+        let adres = document.createElement("span");
+        adres.className = "naam-voorstel-adres";
+        adres.textContent =
+            voorstelAdresTekst(resultaat);
+        knop.appendChild(adres);
+
+        knop.onclick = function(){
+            naamVoorstelKiezen(resultaat);
+        };
+
+        blok.appendChild(knop);
+
+    });
+
+    let bron = document.createElement("p");
+    bron.className = "naam-voorstel-bron";
+    bron.textContent = t("naamVoorstellenBron");
+    blok.appendChild(bron);
+
+}
+
+
+function naamVoorstelKiezen(resultaat){
+
+    let naamVeld = document.getElementById("naam");
+    let gemeenteVeld =
+        document.getElementById("gemeente");
+
+    if(naamVeld){
+        naamVeld.value = voorstelNaam(resultaat);
+    }
+
+    let gemeente = voorstelGemeente(resultaat);
+
+    if(gemeenteVeld && gemeente){
+        gemeenteVeld.value = gemeente;
+    }
+
+    gekozenVoorstelLocatie = {
+        lat: Number(resultaat.lat),
+        lng: Number(resultaat.lon)
+    };
+
+    let blok =
+        document.getElementById("naamVoorstellen");
+
+    if(blok){
+
+        blok.innerHTML = "";
+        blok.classList.remove("hidden");
+
+        let melding = document.createElement("p");
+        melding.className = "naam-voorstel-gekozen";
+        melding.textContent =
+            t("naamLocatieOvergenomen").replace(
+                "{adres}",
+                voorstelAdresTekst(resultaat)
+            );
+        blok.appendChild(melding);
+
+    }
+
+}
+
+
+function naamGewijzigd(){
+
+    /* Zelf verder typen na een keuze: de overgenomen
+       coördinaten horen dan niet meer zeker bij deze
+       naam, dus weg ermee. */
+    gekozenVoorstelLocatie = null;
+
+    if(
+        typeof bewerkModus !== "undefined" &&
+        bewerkModus
+    ){
+        naamVoorstellenVerbergen();
+        return;
+    }
+
+    let naamVeld = document.getElementById("naam");
+    let zoekterm = naamVeld
+        ? naamVeld.value.trim()
+        : "";
+
+    if(naamVoorstelTimer){
+        clearTimeout(naamVoorstelTimer);
+        naamVoorstelTimer = null;
+    }
+
+    /* Lopende aanvraag ongeldig maken. */
+    naamVoorstelVolgnummer++;
+
+    if(naamVoorstelAbort){
+        naamVoorstelAbort.abort();
+        naamVoorstelAbort = null;
+    }
+
+    if(zoekterm.length < 3){
+        naamVoorstellenVerbergen();
+        return;
+    }
+
+    naamVoorstelTimer = setTimeout(
+        function(){
+            naamVoorstellenZoeken(zoekterm);
+        },
+        500
+    );
+
+}
+
+
+async function naamVoorstellenZoeken(zoekterm){
+
+    let volgnummer = ++naamVoorstelVolgnummer;
+
+    let gemeenteVeld =
+        document.getElementById("gemeente");
+    let gemeente = gemeenteVeld
+        ? gemeenteVeld.value.trim()
+        : "";
+
+    let blok =
+        document.getElementById("naamVoorstellen");
+
+    if(blok){
+
+        blok.innerHTML = "";
+        blok.classList.remove("hidden");
+
+        let bezig = document.createElement("p");
+        bezig.className = "naam-voorstel-leeg";
+        bezig.textContent = t("naamVoorstellenZoeken");
+        blok.appendChild(bezig);
+
+    }
+
+    let opties = {};
+
+    if(typeof AbortController !== "undefined"){
+        naamVoorstelAbort = new AbortController();
+        opties.signal = naamVoorstelAbort.signal;
+    }
+
+    try{
+
+        let antwoord = await fetch(
+            naamVoorstelUrl(zoekterm, gemeente),
+            opties
+        );
+
+        if(volgnummer !== naamVoorstelVolgnummer){
+            return;
+        }
+
+        if(!antwoord.ok){
+            naamVoorstellenVerbergen();
+            return;
+        }
+
+        let resultaten = await antwoord.json();
+
+        /* Verouderd antwoord (er is intussen verder
+           getypt): negeren. */
+        if(volgnummer !== naamVoorstelVolgnummer){
+            return;
+        }
+
+        naamVoorstellenTonen(resultaten);
+
+    }
+    catch(fout){
+
+        /* Netwerkfout of afgebroken: stil verbergen,
+           handmatig typen blijft werken. */
+        if(volgnummer === naamVoorstelVolgnummer){
+            naamVoorstellenVerbergen();
+        }
+
+    }
+
+}
+
+
+/* Voorstel-staat opruimen bij openen/sluiten van het
+   formulier en na opslaan. */
+function naamVoorstelReset(){
+
+    gekozenVoorstelLocatie = null;
+    naamVoorstelVolgnummer++;
+
+    if(naamVoorstelTimer){
+        clearTimeout(naamVoorstelTimer);
+        naamVoorstelTimer = null;
+    }
+
+    if(naamVoorstelAbort){
+        naamVoorstelAbort.abort();
+        naamVoorstelAbort = null;
+    }
+
+    naamVoorstellenVerbergen();
+
+}
+
+
 /* =====================================================
    RESTAURANTLIJST TONEN
 ===================================================== */
@@ -38,6 +768,14 @@ function toonRestaurants(){
             .toLowerCase()
             .trim()
         : "";
+
+
+    /* In de buurt actief: gesorteerd op afstand
+       tonen in plaats van alfabetisch. */
+    if(inDeBuurtActief && inDeBuurtPositie){
+        toonInDeBuurt(zoekterm);
+        return;
+    }
 
 
     // Filteren op naam of gemeente
@@ -396,6 +1134,13 @@ function opslaan(){
 
     else{
 
+        /* Locatie van een gekozen OSM-voorstel
+           overnemen (idee 10). */
+        if(gekozenVoorstelLocatie){
+            restaurant.lat = gekozenVoorstelLocatie.lat;
+            restaurant.lng = gekozenVoorstelLocatie.lng;
+        }
+
         restaurantOpslaan(
             restaurant,
             function(nieuwRestaurant){
@@ -448,6 +1193,8 @@ function opslaan(){
     if(keukenSelect){
         keukenSelect.value = "";
     }
+
+    naamVoorstelReset();
 
 }
 
@@ -636,6 +1383,8 @@ function bewerken(){
 
     bewerkModus =
         true;
+
+    naamVoorstelReset();
 
 
     document
@@ -850,6 +1599,11 @@ function verborgenWisselen(){
 ===================================================== */
 
 function toonVerborgenRestaurants(){
+
+    inDeBuurtActief = false;
+    inDeBuurtPositie = null;
+    inDeBuurtStatusTonen("", false);
+    inDeBuurtKnopBijwerken();
 
     let verborgenKnop =
         document.getElementById(
@@ -1087,6 +1841,8 @@ function openGoogleMaps(){
 ===================================================== */
 
 function nieuwRestaurant(){
+
+    naamVoorstelReset();
 
     document
         .getElementById(
