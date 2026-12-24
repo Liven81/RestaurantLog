@@ -2341,7 +2341,10 @@ function toonRestaurantFotos(){
                             >
 
                             <button
+                                type="button"
                                 class="foto-verwijder"
+                                title="${t("fotoVerwijderen")}"
+                                aria-label="${t("fotoVerwijderen")}"
                                 onclick="event.stopPropagation(); restaurantFotoVerwijderen(${foto.id})"
                             >
                                 🗑
