@@ -1369,6 +1369,13 @@ function openRestaurant(id){
 
 function verwijderen(){
 
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
+
     if(!huidigRestaurant){
         return;
     }
@@ -2168,6 +2175,13 @@ function toonRestaurantFotos(){
 function restaurantFotoVerwijderen(
     id
 ){
+
+    if(
+        typeof syncVerwijderenToegestaan === "function" &&
+        !syncVerwijderenToegestaan()
+    ){
+        return;
+    }
 
     let bevestiging =
         confirm(
