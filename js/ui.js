@@ -66,6 +66,17 @@ if(pagina === "restaurantsPage"){
 
     }
 
+    // Prullenbak laden bij openen Instellingen
+    // (laadt de cloudlijst en purged >30 dagen)
+
+    if(pagina === "instellingenPage"){
+
+        if(typeof prullenbakBijwerken === "function"){
+            prullenbakBijwerken(true);
+        }
+
+    }
+
     return true;
 
 }
