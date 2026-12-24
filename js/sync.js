@@ -1179,9 +1179,12 @@ function syncMoetUploaden(lokaal, cloudRij){
 }
 
 
-async function syncUpsertInStukken(tabel, rijen){
+async function syncUpsertInStukken(tabel, rijen, typeSleutel){
 
     let stuk = 200;
+    let aantal = 0;
+    let misluktIds = [];
+    let fouten = [];
 
     for(let i = 0; i < rijen.length; i += stuk){
 
@@ -1191,13 +1194,56 @@ async function syncUpsertInStukken(tabel, rijen){
             .from(tabel)
             .upsert(deel, { onConflict: "id" });
 
-        if(resultaat.error){
-            throw resultaat.error;
+        if(!resultaat.error){
+            aantal += deel.length;
+            continue;
+        }
+
+        /* Eén slecht record mag niet de hele chunk (en
+           dus de hele sync) blokkeren: probeer de
+           records van deze chunk één voor één en
+           rapporteer welke faalden. */
+
+        console.error(
+            "Upsert-chunk mislukt, per record opnieuw:",
+            tabel,
+            resultaat.error
+        );
+
+        for(let j = 0; j < deel.length; j++){
+
+            let enkel = await syncClient
+                .from(tabel)
+                .upsert(deel[j], { onConflict: "id" });
+
+            if(enkel.error){
+
+                misluktIds.push(String(deel[j].id));
+
+                fouten.push(
+                    syncTekst("syncRecordUploadFout", {
+                        type: t(typeSleutel),
+                        id: deel[j].id,
+                        melding:
+                            enkel.error.message ||
+                            String(enkel.error)
+                    })
+                );
+
+            }
+            else{
+                aantal++;
+            }
+
         }
 
     }
 
-    return rijen.length;
+    return {
+        aantal: aantal,
+        misluktIds: misluktIds,
+        fouten: fouten
+    };
 
 }
 
@@ -1218,6 +1264,11 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
     let cloudIdeeen = syncNaarMap(cloud.ideeen);
     let cloudFotos = syncNaarMap(cloud.fotos);
 
+    let overgeslagen = {
+        bezoeken: [],
+        fotos: []
+    };
+
     /* Restaurants eerst (bezoeken verwijzen ernaar). */
 
     let restaurantRijen = lokaal.restaurants
@@ -1233,12 +1284,78 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             return syncRestaurantNaarCloud(restaurant, nu);
         });
 
-    geupload.restaurants = await syncUpsertInStukken(
+    let restaurantResultaat = await syncUpsertInStukken(
         "horeca_restaurants",
-        restaurantRijen
+        restaurantRijen,
+        "syncTypeRestaurant"
     );
 
-    let bezoekRijen = lokaal.bezoeken
+    geupload.restaurants = restaurantResultaat.aantal;
+    fouten = fouten.concat(restaurantResultaat.fouten);
+
+    /* Welke restaurants bestaan straks zeker in de
+       cloud? Actieve cloud-restaurants plus lokale
+       restaurants waarvan de upload niet faalde.
+       Bezoeken die naar iets anders verwijzen zijn
+       weesrecords (restaurant lokaal verwijderd):
+       overslaan bij upload, lokaal bewaren en melden,
+       in plaats van de hele sync op de FK te laten
+       stuklopen. */
+
+    let bekendeRestaurantIds = {};
+
+    cloud.restaurants.forEach(function(rij){
+
+        if(!rij.verwijderd_op){
+            bekendeRestaurantIds[String(rij.id)] = true;
+        }
+
+    });
+
+    lokaal.restaurants.forEach(function(restaurant){
+
+        let id = String(restaurant.id);
+
+        if(
+            restaurantResultaat.misluktIds.indexOf(id) === -1 &&
+            !(
+                cloudRestaurants[id] &&
+                cloudRestaurants[id].verwijderd_op &&
+                !syncMoetUploaden(
+                    restaurant,
+                    cloudRestaurants[id]
+                )
+            )
+        ){
+            bekendeRestaurantIds[id] = true;
+        }
+
+    });
+
+    let geldigeBezoeken = [];
+
+    lokaal.bezoeken.forEach(function(bezoek){
+
+        if(
+            bekendeRestaurantIds[
+                String(bezoek.restaurantId)
+            ]
+        ){
+            geldigeBezoeken.push(bezoek);
+        }
+        else{
+
+            overgeslagen.bezoeken.push({
+                id: bezoek.id,
+                datum: bezoek.datum || "",
+                restaurantId: bezoek.restaurantId
+            });
+
+        }
+
+    });
+
+    let bezoekRijen = geldigeBezoeken
         .filter(function(bezoek){
 
             return syncMoetUploaden(
@@ -1251,10 +1368,14 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             return syncBezoekNaarCloud(bezoek, nu);
         });
 
-    geupload.bezoeken = await syncUpsertInStukken(
+    let bezoekResultaat = await syncUpsertInStukken(
         "horeca_bezoeken",
-        bezoekRijen
+        bezoekRijen,
+        "syncTypeBezoek"
     );
+
+    geupload.bezoeken = bezoekResultaat.aantal;
+    fouten = fouten.concat(bezoekResultaat.fouten);
 
     let ideeRijen = lokaal.ideeen
         .filter(function(idee){
@@ -1269,10 +1390,38 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
             return syncIdeeNaarCloud(idee, nu);
         });
 
-    geupload.ideeen = await syncUpsertInStukken(
+    let ideeResultaat = await syncUpsertInStukken(
         "horeca_ideeen",
-        ideeRijen
+        ideeRijen,
+        "syncTypeIdee"
     );
+
+    geupload.ideeen = ideeResultaat.aantal;
+    fouten = fouten.concat(ideeResultaat.fouten);
+
+    /* Bekende bezoeken voor foto-controle hieronder:
+       actieve cloud-bezoeken plus geldige lokale
+       bezoeken waarvan de upload niet faalde. */
+
+    let bekendeBezoekIds = {};
+
+    cloud.bezoeken.forEach(function(rij){
+
+        if(!rij.verwijderd_op){
+            bekendeBezoekIds[String(rij.id)] = true;
+        }
+
+    });
+
+    geldigeBezoeken.forEach(function(bezoek){
+
+        let id = String(bezoek.id);
+
+        if(bezoekResultaat.misluktIds.indexOf(id) === -1){
+            bekendeBezoekIds[id] = true;
+        }
+
+    });
 
     /* Foto's één voor één, met voortgang. Een fout bij
        één foto stopt de rest niet; opnieuw syncen
@@ -1300,7 +1449,42 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
 
     });
 
-    let teUploaden = lokaleFotos.filter(function(item){
+    /* Weesfoto's (ouder-restaurant/bezoek bestaat
+       lokaal noch in de cloud, of het bezoek is zelf
+       een weesrecord) overslaan en melden, net als
+       weesbezoeken hierboven. */
+
+    let geldigeFotos = lokaleFotos.filter(function(item){
+
+        let ouderBekend =
+            item.restaurantId !== null &&
+            item.restaurantId !== undefined
+                ? !!bekendeRestaurantIds[
+                    String(item.restaurantId)
+                ]
+                : !!bekendeBezoekIds[
+                    String(item.bezoekId)
+                ];
+
+        if(!ouderBekend){
+
+            overgeslagen.fotos.push({
+                id: item.foto.id,
+                datum: item.foto.datum || "",
+                ouderId:
+                    item.restaurantId !== null &&
+                    item.restaurantId !== undefined
+                        ? item.restaurantId
+                        : item.bezoekId
+            });
+
+        }
+
+        return ouderBekend;
+
+    });
+
+    let teUploaden = geldigeFotos.filter(function(item){
 
         return syncMoetUploaden(
             item.foto,
@@ -1399,8 +1583,58 @@ async function syncUploaden(lokaal, cloud, nu, voortgang){
 
     return {
         geupload: geupload,
-        fouten: fouten
+        fouten: fouten,
+        overgeslagen: overgeslagen
     };
+
+}
+
+
+function syncWeesTekst(overgeslagen){
+
+    if(!overgeslagen){
+        return "";
+    }
+
+    let details = [];
+
+    (overgeslagen.bezoeken || []).forEach(function(item){
+
+        details.push(
+            syncTekst("syncWeesBezoek", {
+                id: item.id,
+                datum: item.datum || "?",
+                restaurantId: item.restaurantId
+            })
+        );
+
+    });
+
+    (overgeslagen.fotos || []).forEach(function(item){
+
+        details.push(
+            syncTekst("syncWeesFoto", {
+                id: item.id,
+                datum: item.datum || "?"
+            })
+        );
+
+    });
+
+    if(details.length === 0){
+        return "";
+    }
+
+    let getoond = details.slice(0, 10).join(" · ");
+
+    if(details.length > 10){
+        getoond += " · …";
+    }
+
+    return syncTekst("syncWeesSamenvatting", {
+        aantal: details.length,
+        details: getoond
+    });
 
 }
 
@@ -1979,6 +2213,14 @@ async function synchroniseerNu(automatisch){
                 syncAantallenTekst(aantallenCloudNa)
         });
 
+        let weesTekst = syncWeesTekst(
+            uploadResultaat.overgeslagen
+        );
+
+        if(weesTekst){
+            samenvatting += " " + weesTekst;
+        }
+
         if(fouten.length > 0){
 
             syncStatus(
@@ -1990,6 +2232,14 @@ async function synchroniseerNu(automatisch){
                 }),
                 "fout"
             );
+
+        }
+        else if(weesTekst){
+
+            /* Sync geslaagd, maar weesrecords vragen
+               aandacht: niet als groen "ok" tonen. */
+
+            syncStatus(samenvatting, "fout");
 
         }
         else{
