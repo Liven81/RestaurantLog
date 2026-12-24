@@ -21,6 +21,7 @@ const vertalingen = {
         verwijderen: "🗑️ Verwijderen",
         bewerken: "✏️ Bewerken",
         sluiten: "Sluiten",
+        annuleren: "Annuleren",
 
 
         // HORECAZAKEN
@@ -476,6 +477,7 @@ syncBijlageDownloadFout: "bijlage \"{naam}\" downloaden mislukt ({melding})",
 
         sluiten:
             "Close",
+        annuleren: "Cancel",
 
 
         // RESTAURANTS
@@ -965,6 +967,7 @@ syncBijlageDownloadFout: "failed to download attachment \"{naam}\" ({melding})",
 
         sluiten:
             "Fermer",
+        annuleren: "Annuler",
 
 
         // ÉTABLISSEMENTS
