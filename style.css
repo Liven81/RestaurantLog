@@ -1437,29 +1437,6 @@ button:disabled {
     border-top: 1px solid var(--lichtgrijs);
 }
 
-/* Gevaarzone: apart blok onderaan de back-upkaart */
-.gevaarzone {
-    margin-top: 24px;
-    padding-top: 16px;
-    border-top: 1px solid #f0c9c6;
-}
-
-.gevaarzone h4 {
-    margin: 0 0 10px;
-    font-size: 15px;
-    color: #b3261e;
-}
-
-.gevaar-knop {
-    color: #b3261e;
-    border-color: #e0a49f;
-    background: #fdf0f0;
-    font-weight: 600;
-}
-
-.gevaar-knop:hover {
-    background: #fbe3e1;
-}
 
 /* Rechten (v2.9): ingelogd als lid (geen eigenaar)
    verdwijnen alle verwijderknoppen en gevaarlijke
@@ -1471,7 +1448,6 @@ body.geen-verwijderrecht .foto-verwijder,
 body.geen-verwijderrecht .idee-verwijder,
 body.geen-verwijderrecht .bijlage-verwijder,
 body.geen-verwijderrecht .backup-herstel-knop,
-body.geen-verwijderrecht .gevaarzone,
 body.geen-verwijderrecht .opruim-kaart {
     display: none !important;
 }
