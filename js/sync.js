@@ -4033,11 +4033,20 @@ function toonBijlagen(){
         return;
     }
 
+    /* v2.18: geen bijlagen = geen sectie (geen titel,
+       geen lege ruimte/status). Sectie verschijnt pas
+       zodra er minstens één bijlage is. */
+    let sectie =
+        document.getElementById("bijlagenSectie");
+
     if(
         typeof huidigRestaurant === "undefined" ||
         !huidigRestaurant
     ){
         container.innerHTML = "";
+        if(sectie){
+            sectie.classList.add("hidden");
+        }
         return;
     }
 
@@ -4056,14 +4065,15 @@ function toonBijlagen(){
 
         container.innerHTML = "";
 
+        if(sectie){
+            sectie.classList.toggle(
+                "hidden",
+                !bijlagen || bijlagen.length === 0
+            );
+        }
+
         if(!bijlagen || bijlagen.length === 0){
-
-            let leeg = document.createElement("p");
-            leeg.className = "bijlagen-leeg";
-            leeg.textContent = t("geenBijlagen");
-            container.appendChild(leeg);
             return;
-
         }
 
         bijlagen
