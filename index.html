@@ -14,7 +14,7 @@
 
     <link
         rel="stylesheet"
-        href="style.css?v=21"
+        href="style.css?v=22"
     >
 
     <link
@@ -65,6 +65,37 @@
          ===================================================== -->
 
     <section id="restaurantsPage">
+
+
+        <button
+            class="primair snel-bezoek-knop"
+            onclick="snelBezoekTonen()"
+            data-i18n="bezoekRegistreren"
+        >
+            ➕ Bezoek registreren
+        </button>
+
+
+        <div
+            id="snelBezoekPaneel"
+            class="card hidden"
+        >
+
+            <h2 data-i18n="kiesHorecazaak">
+                Kies een horecazaak
+            </h2>
+
+            <input
+                type="search"
+                id="snelBezoekZoek"
+                placeholder="🔍 Zoek horecazaak of gemeente..."
+                data-i18n-placeholder="zoekHorecazaak"
+                oninput="snelBezoekLijstTonen()"
+            >
+
+            <div id="snelBezoekLijst"></div>
+
+        </div>
 
 
         <button
@@ -361,6 +392,8 @@
 
 
 
+<div id="scoreBlok" class="hidden">
+
 <label data-i18n="score">
     Score
 </label>
@@ -418,6 +451,8 @@
     id="bezoekScore"
     value="0"
 >
+
+</div>
 
 
 
@@ -719,24 +754,36 @@
     </h3>
 
 
-    <select
-        id="taalSelect"
-        onchange="taalInstellen(this.value)"
-    >
+    <div class="taal-keuze">
 
-        <option value="nl">
-            Nederlands
-        </option>
+        <button
+            type="button"
+            class="taal-knop"
+            data-taal="nl"
+            onclick="taalInstellen('nl')"
+        >
+            🇧🇪 Nederlands
+        </button>
 
-        <option value="en">
-            English
-        </option>
+        <button
+            type="button"
+            class="taal-knop"
+            data-taal="en"
+            onclick="taalInstellen('en')"
+        >
+            🇬🇧 English
+        </button>
 
-        <option value="fr">
-            Français
-        </option>
+        <button
+            type="button"
+            class="taal-knop"
+            data-taal="fr"
+            onclick="taalInstellen('fr')"
+        >
+            🇫🇷 Français
+        </button>
 
-    </select>
+    </div>
 
 
 
@@ -945,31 +992,31 @@
      SCRIPTS
      ===================================================== -->
 
-<script src="js/database.js?v=21"></script>
+<script src="js/database.js?v=22"></script>
 
-<script src="js/i18n.js?v=21"></script>
+<script src="js/i18n.js?v=22"></script>
 
-<script src="js/ui.js?v=21"></script>
+<script src="js/ui.js?v=22"></script>
 
-<script src="js/restaurants.js?v=21"></script>
+<script src="js/restaurants.js?v=22"></script>
 
-<script src="js/bezoeken.js?v=21"></script>
+<script src="js/bezoeken.js?v=22"></script>
 
-<script src="js/backup.js?v=21"></script>
+<script src="js/backup.js?v=22"></script>
 
-<script src="js/ideeen.js?v=21"></script>
+<script src="js/ideeen.js?v=22"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-<script src="js/sync.js?v=21"></script>
+<script src="js/sync.js?v=22"></script>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 
-<script src="js/kaart.js?v=21"></script>
+<script src="js/kaart.js?v=22"></script>
 
-<script src="js/app.js?v=21"></script>
+<script src="js/app.js?v=22"></script>
 
 
 
