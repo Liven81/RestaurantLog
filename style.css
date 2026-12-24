@@ -869,9 +869,11 @@ button:active {
 
     right: 6px;
 
-    width: 28px !important;
+    width: 44px !important;
 
-    height: 28px;
+    height: 44px !important;
+
+    z-index: 2;
 
     padding: 0 !important;
 
@@ -883,19 +885,21 @@ button:active {
 
     justify-content: center;
 
-    background: rgba(0, 0, 0, 0.45) !important;
+    background: rgba(255, 255, 255, 0.95) !important;
 
-    color: white !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+
+    color: #c0392b !important;
 
     border: none !important;
 
     border-radius: 50% !important;
 
-    font-size: 13px !important;
+    font-size: 19px !important;
 
     line-height: 1;
 
-    opacity: 0.75;
+    opacity: 1;
 
     cursor: pointer;
 
@@ -906,7 +910,7 @@ button:active {
 
     opacity: 1;
 
-    background: rgba(0, 0, 0, 0.75) !important;
+    background: #ffffff !important;
 
 }
 
@@ -923,7 +927,11 @@ button:active {
 
     width: auto;
 
-    padding: 7px 11px;
+    min-height: 44px;
+
+    box-sizing: border-box;
+
+    padding: 6px 10px;
 
     margin: 8px 0 6px;
 
@@ -1765,4 +1773,22 @@ body.geen-verwijderrecht .opruim-kaart {
     gap: 10px;
     flex-wrap: wrap;
     margin-top: 6px;
+}
+
+/* v2.17: compacte toevoegknoppen op detailpagina */
+.detail-toevoeg-rij {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.detail-toevoeg-rij .compact-toevoegen {
+    flex: 1 1 0;
+    margin: 0;
+    text-align: center;
+}
+
+.detail-sectie-titel {
+    font-size: 15px;
+    margin: 18px 0 4px;
 }
