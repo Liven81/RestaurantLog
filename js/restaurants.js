@@ -185,7 +185,7 @@ if(bezoekenMetScore.length > 0){
                     let scoreTekst = "";
 
 
-                    if(aantalBezoeken > 0){
+                    if(TOON_SCORE && aantalBezoeken > 0){
 
  let afgerondeScore =
     Math.round(
@@ -277,9 +277,9 @@ else if(aantalBezoeken > 1){
                                 ? `
                                     <div class="restaurant-info">
 
-                                        <span class="restaurant-score">
+                                        ${TOON_SCORE ? `<span class="restaurant-score">
                                             ${scoreTekst}
-                                        </span>
+                                        </span>` : ""}
 
                                         <span class="restaurant-bezoeken">
                                             ${bezoekTekst}
@@ -383,6 +383,15 @@ function opslaan(){
         bewerkModus =
             false;
 
+        document
+            .getElementById(
+                "nieuwRestaurantForm"
+            )
+            .classList
+            .add("hidden");
+
+        toonRestaurants();
+
     }
 
     else{
@@ -412,16 +421,33 @@ function opslaan(){
     }
 
 
-    toonRestaurants();
+    /* Alleen de velden van dit formulier leegmaken.
+       Vroeger werd hier meteen toonRestaurants() en een
+       globale input-clear gedaan, nog vóór het nieuwe
+       restaurant in de lijst stond: de asynchrone
+       lijst-render kon dan de oude lijst (zonder de
+       nieuwe zaak) als laatste tonen (idee 6). Nu
+       ververst de lijst pas in de callback hierboven,
+       nadat het restaurant echt toegevoegd is. */
 
+    ["naam", "gemeente", "andereKeuken"].forEach(
+        function(id){
 
-    document
-        .querySelectorAll(
-            "input, textarea"
-        )
-        .forEach(
-            x => x.value = ""
-        );
+            let veld = document.getElementById(id);
+
+            if(veld){
+                veld.value = "";
+            }
+
+        }
+    );
+
+    let keukenSelect =
+        document.getElementById("keukenSelect");
+
+    if(keukenSelect){
+        keukenSelect.value = "";
+    }
 
 }
 
@@ -431,6 +457,13 @@ function opslaan(){
 ===================================================== */
 
 function openRestaurant(id){
+
+    if(
+        typeof bezoekFormulierMagWeg === "function" &&
+        !bezoekFormulierMagWeg()
+    ){
+        return;
+    }
 
     let restaurant =
         restaurants.find(
@@ -484,6 +517,10 @@ function openRestaurant(id){
         )
         .classList
         .add("hidden");
+
+    if(typeof bezoekFormReset === "function"){
+        bezoekFormReset();
+    }
 
 
     document
@@ -986,11 +1023,11 @@ function toonFavorieten(){
                     </h3>
 
 
-                    <b>
+                    ${TOON_SCORE ? `<b>
                         ${"⭐".repeat(
                             Number(r.score || 0)
                         )}
-                    </b>
+                    </b>` : ""}
 
 
                     <p>
@@ -1359,5 +1396,151 @@ function sluitGroteFoto(){
 
     groteFoto.src =
         "";
+
+}
+
+
+/* =====================================================
+   SNEL BEZOEK REGISTREREN (idee 4)
+   Knop op de horecapagina -> zaak kiezen (zoekbaar)
+   -> nieuw-bezoekformulier met vandaag ingevuld.
+   ===================================================== */
+
+function snelBezoekTonen(){
+
+    let paneel =
+        document.getElementById("snelBezoekPaneel");
+
+    if(!paneel){
+        return;
+    }
+
+    let openen =
+        paneel.classList.contains("hidden");
+
+    paneel.classList.toggle("hidden", !openen);
+
+    if(openen){
+
+        let zoek =
+            document.getElementById("snelBezoekZoek");
+
+        if(zoek){
+            zoek.value = "";
+        }
+
+        snelBezoekLijstTonen();
+
+    }
+
+}
+
+function snelBezoekLijstTonen(){
+
+    let container =
+        document.getElementById("snelBezoekLijst");
+
+    if(!container){
+        return;
+    }
+
+    let zoekveld =
+        document.getElementById("snelBezoekZoek");
+
+    let zoekterm =
+        zoekveld
+            ? zoekveld.value.toLowerCase().trim()
+            : "";
+
+    container.innerHTML = "";
+
+    let kandidaten = restaurants
+        .filter(function(r){
+
+            if(r.verborgen === true){
+                return false;
+            }
+
+            return (
+                (r.naam || "").toLowerCase()
+                    .includes(zoekterm) ||
+                (r.gemeente || "").toLowerCase()
+                    .includes(zoekterm)
+            );
+
+        })
+        .sort(function(a, b){
+            return a.naam.localeCompare(b.naam);
+        });
+
+    if(kandidaten.length === 0){
+
+        let leeg = document.createElement("p");
+        leeg.className = "geen-resultaten";
+        leeg.textContent = t("geenResultaten");
+        container.appendChild(leeg);
+
+    }
+
+    kandidaten.forEach(function(r){
+
+        let knop = document.createElement("button");
+        knop.type = "button";
+        knop.className = "snel-bezoek-zaak";
+        knop.textContent =
+            r.naam +
+            (r.gemeente ? " — " + r.gemeente : "");
+        knop.onclick = function(){
+            snelBezoekKiezen(r.id);
+        };
+        container.appendChild(knop);
+
+    });
+
+    let nieuwKnop = document.createElement("button");
+    nieuwKnop.type = "button";
+    nieuwKnop.className = "snel-bezoek-nieuw primair";
+    nieuwKnop.textContent = t("nieuweHorecazaak");
+    nieuwKnop.onclick = function(){
+
+        document
+            .getElementById("snelBezoekPaneel")
+            .classList
+            .add("hidden");
+
+        nieuwRestaurant();
+
+    };
+    container.appendChild(nieuwKnop);
+
+}
+
+function snelBezoekKiezen(id){
+
+    document
+        .getElementById("snelBezoekPaneel")
+        .classList
+        .add("hidden");
+
+    openRestaurant(id);
+
+    if(
+        huidigRestaurant &&
+        Number(huidigRestaurant.id) === Number(id)
+    ){
+
+        nieuwBezoek();
+
+        let formulier =
+            document.getElementById("nieuwBezoekForm");
+
+        if(formulier && formulier.scrollIntoView){
+            formulier.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }
+
+    }
 
 }
