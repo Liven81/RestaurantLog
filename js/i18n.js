@@ -141,6 +141,9 @@ const vertalingen = {
         taal:
             "🌐 Taal",
 
+        versieLabel:
+            "Appversie",
+
 
         // BEVESTIGINGEN
         verwijderenBevestiging:
@@ -514,6 +517,9 @@ bezoekMeervoud: "bezoeken",
         taal:
             "🌐 Language",
 
+        versieLabel:
+            "App version",
+
 
         // CONFIRMATIONS
         verwijderenBevestiging:
@@ -886,6 +892,9 @@ bezoekMeervoud: "visits",
         // PARAMÈTRES
         taal:
             "🌐 Langue",
+
+        versieLabel:
+            "Version de l'app",
 
 
         // CONFIRMATIONS
