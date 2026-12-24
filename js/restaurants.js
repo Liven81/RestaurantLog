@@ -228,13 +228,18 @@ function inDeBuurtUit(){
 
 
 /* Zaken met coördinaten, dichtstbij eerst. Verborgen
-   zaken blijven verborgen; het zoekveld filtert mee. */
+   zaken blijven verborgen en wenslijstzaken staan
+   alleen op hun eigen pagina (v2.14); het zoekveld
+   filtert mee. */
 function inDeBuurtLijst(zoekterm){
 
     let zichtbaar = restaurants.filter(
         function(r){
 
-            if(r.verborgen === true){
+            if(
+                r.verborgen === true ||
+                r.wenslijst === true
+            ){
                 return false;
             }
 
@@ -347,15 +352,6 @@ function toonInDeBuurt(zoekterm){
             : "";
         links.appendChild(gemeente);
         rij.appendChild(links);
-
-        if(r.wenslijst){
-
-            let pin = document.createElement("span");
-            pin.className = "wenslijst-badge";
-            pin.textContent = "📌";
-            rij.appendChild(pin);
-
-        }
 
         if(r.favoriet){
 
@@ -774,7 +770,6 @@ function naamVoorstelReset(){
    RESTAURANTLIJST TONEN
 ===================================================== */
 
-let wenslijstFilterActief = false;
 
 function wenslijstAantal(){
 
@@ -802,24 +797,16 @@ function wenslijstFilterKnopBijwerken(){
         t("wenslijstFilter") +
         " (" + wenslijstAantal() + ")";
 
-    knop.classList.toggle(
-        "actief", wenslijstFilterActief
-    );
-
-    knop.setAttribute(
-        "aria-pressed",
-        wenslijstFilterActief ? "true" : "false"
-    );
-
     actiefFilterChipsBijwerken();
 
 }
 
 
-/* Actieve-filterchips bovenaan de lijst (v2.13).
-   De filterknoppen staan onder de lijst; deze
-   chips tonen alleen dat een filter aanstaat en
-   zetten het met één tik weer uit. */
+/* Actieve-filterchip bovenaan de lijst (v2.13).
+   De knoppen staan onder de lijst; deze chip toont
+   alleen dat in-de-buurt aanstaat en zet het met
+   één tik weer uit. De wenslijst is sinds v2.14
+   een eigen pagina, geen filter meer. */
 function actiefFilterChipsBijwerken(){
 
     let balk = document.getElementById(
@@ -828,11 +815,7 @@ function actiefFilterChipsBijwerken(){
     let chipBuurt = document.getElementById(
         "chipInDeBuurt"
     );
-    let chipWens = document.getElementById(
-        "chipWenslijst"
-    );
-
-    if(!balk || !chipBuurt || !chipWens){
+    if(!balk || !chipBuurt){
         return;
     }
 
@@ -842,26 +825,85 @@ function actiefFilterChipsBijwerken(){
     chipBuurt.textContent =
         t("inDeBuurt") + " ✕";
 
-    chipWens.classList.toggle(
-        "hidden", !wenslijstFilterActief
-    );
-    chipWens.textContent =
-        t("wenslijstFilter") +
-        " (" + wenslijstAantal() + ") ✕";
-
     balk.classList.toggle(
-        "hidden",
-        !inDeBuurtActief &&
-            !wenslijstFilterActief
+        "hidden", !inDeBuurtActief
     );
 
 }
 
-function wenslijstFilterWisselen(){
+/* Aparte wenslijstpagina (v2.14), zoals de verborgen
+   zaken: wenslijstzaken staan niet in de algemene
+   lijst, alleen hier. */
+function toonWenslijstPagina(){
 
-    wenslijstFilterActief = !wenslijstFilterActief;
+    toonPagina("wenslijstPage");
 
-    toonRestaurants();
+}
+
+
+function toonWenslijst(){
+
+    wenslijstFilterKnopBijwerken();
+
+    let lijst = document.getElementById(
+        "wenslijstLijst"
+    );
+
+    if(!lijst){
+        return;
+    }
+
+    let zaken = restaurants
+        .filter(function(r){
+            return r.wenslijst === true &&
+                r.verborgen !== true;
+        })
+        .sort(function(a, b){
+            return (a.naam || "").localeCompare(
+                b.naam || ""
+            );
+        });
+
+    if(zaken.length === 0){
+
+        lijst.innerHTML =
+            "<p class='geen-resultaten'>" +
+            t("wenslijstLeeg") +
+            "</p>";
+
+        return;
+
+    }
+
+    lijst.innerHTML = zaken.map(function(r){
+
+        return `
+            <div
+                class="restaurant-card"
+                onclick="openRestaurant(${r.id})"
+            >
+                <div class="restaurant-naam">
+                    <span>
+                        📌 ${r.naam}
+                        <span class="gemeente">
+                            ${r.gemeente || ""}
+                        </span>
+                    </span>
+                </div>
+                <div class="restaurant-info">
+                    ${r.keuken ? `
+                    <span>🍴 ${r.keuken}</span>
+                    ` : ""}
+                    <button
+                        type="button"
+                        class="deel-knop-klein"
+                        onclick="event.stopPropagation(); deelRestaurant(${r.id})"
+                    >📤 ${t("delen")}</button>
+                </div>
+            </div>
+        `;
+
+    }).join("");
 
 }
 
@@ -910,19 +952,16 @@ function toonRestaurants(){
 
 
     // Filteren op naam of gemeente
-    // Verborgen horecazaken worden niet getoond
+    // Verborgen zaken en wenslijstzaken (eigen
+    // pagina, v2.14) worden hier niet getoond
 
     let gefilterdeRestaurants =
         restaurants.filter(
             function(r){
 
-                if(r.verborgen === true){
-                    return false;
-                }
-
                 if(
-                    wenslijstFilterActief &&
-                    r.wenslijst !== true
+                    r.verborgen === true ||
+                    r.wenslijst === true
                 ){
                     return false;
                 }
@@ -966,9 +1005,7 @@ function toonRestaurants(){
 
         lijst.innerHTML =
             "<p class='geen-resultaten'>" +
-            t(wenslijstFilterActief
-                ? "wenslijstLeeg"
-                : "geenResultaten") +
+            t("geenResultaten") +
             "</p>";
 
         return;
@@ -1147,18 +1184,11 @@ else if(aantalBezoeken > 1){
                                     : ""
                                 }
 
-                                ${
-                                    r.wenslijst
-                                    ? '<span class="wenslijst-badge">📌</span>'
-                                    : ""
-                                }
-
                             </div>
 
 
                             ${
-                                aantalBezoeken > 0 ||
-                                r.wenslijst
+                                aantalBezoeken > 0
                                 ? `
                                     <div class="restaurant-info">
 
@@ -1170,16 +1200,6 @@ else if(aantalBezoeken > 1){
                                             ${bezoekTekst}
                                         </span>
 
-                                        ${r.wenslijst ? `
-                                        <span class="wenslijst-tekst">
-                                            📌 ${t("wenslijst")}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            class="deel-knop-klein"
-                                            onclick="event.stopPropagation(); deelRestaurant(${r.id})"
-                                        >📤 ${t("delen")}</button>
-                                        ` : ""}
 
                                     </div>
                                 `
@@ -1335,6 +1355,19 @@ function opslaan(){
 
 
                 toonRestaurants();
+
+                /* Wenslijstzaak staat bewust niet in
+                   de algemene lijst (v2.14): zeg waar
+                   ze wel staat. */
+                if(nieuwRestaurant.wenslijst === true){
+                    alert(
+                        t("wenslijstToegevoegd")
+                            .replace(
+                                "{naam}",
+                                nieuwRestaurant.naam || ""
+                            )
+                    );
+                }
 
 
                 document
@@ -2010,7 +2043,8 @@ function toonFavorieten(){
         restaurants.filter(
             r =>
                 r.favoriet === true &&
-                r.verborgen !== true
+                r.verborgen !== true &&
+                r.wenslijst !== true
         );
 
 
@@ -2538,15 +2572,20 @@ function deelTekstVoor(restaurant){
 
 function deelStatusTonen(tekst){
 
-    let status =
-        document.getElementById("deelStatus");
+    ["deelStatus", "wenslijstDeelStatus"]
+        .forEach(function(id){
 
-    if(status){
-        status.textContent = tekst || "";
-        status.classList.toggle(
-            "hidden", !tekst
-        );
-    }
+            let status =
+                document.getElementById(id);
+
+            if(status){
+                status.textContent = tekst || "";
+                status.classList.toggle(
+                    "hidden", !tekst
+                );
+            }
+
+        });
 
 }
 
