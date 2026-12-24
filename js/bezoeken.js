@@ -672,9 +672,45 @@ function bezoekOpslaanNieuw(){
             toonBezoeken();
 
 
-            alert(
-                "Bezoek toegevoegd ✅"
-            );
+            /* Bezoek geregistreerd: zaak gaat van
+               de wenslijst af (v2.12). */
+            let melding = "Bezoek toegevoegd ✅";
+
+            if(
+                huidigRestaurant &&
+                huidigRestaurant.wenslijst === true
+            ){
+
+                huidigRestaurant.wenslijst = false;
+
+                restaurantAanpassen(
+                    huidigRestaurant
+                );
+
+                let index = restaurants.findIndex(
+                    r =>
+                        r.id ===
+                        huidigRestaurant.id
+                );
+
+                if(index !== -1){
+                    restaurants[index] =
+                        huidigRestaurant;
+                }
+
+                if(
+                    typeof updateWenslijstKnop ===
+                    "function"
+                ){
+                    updateWenslijstKnop();
+                }
+
+                melding += "\n" +
+                    t("wenslijstBezocht");
+
+            }
+
+            alert(melding);
 
         }
     );
