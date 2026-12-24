@@ -1,3 +1,9 @@
+/* Score/sterren voorlopig niet tonen in de app (beslissing
+   Lieven 2026-12-24). De scoregegevens blijven volledig
+   bewaard in IndexedDB, back-up en cloudsync; zet dit op
+   true om score overal weer te tonen. */
+const TOON_SCORE = false;
+
 let db;
 let dbReady = false;
 let dbCallbacks = [];
